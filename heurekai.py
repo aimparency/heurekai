@@ -1,0 +1,544 @@
+"""Heurekai owner console and session-scoped Matrix gateway."""
+
+import asyncio
+import fcntl
+import json
+import logging
+import os
+import re
+import secrets
+import sys
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import aiohttp
+import nio
+from cryptography.fernet import Fernet
+
+os.umask(0o077)
+logging.disable(logging.CRITICAL)
+ROOT = Path(os.getenv("HEUREKAI_HOME", "/var/lib/heurekai"))
+KEY = Path(os.getenv("HEUREKAI_KEY", "/etc/heurekai/key"))
+DOMAIN = os.getenv("HEUREKAI_DOMAIN", "")
+SERVER = "https://" + DOMAIN
+ALG = "m.megolm.v1.aes-sha2"
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def directory(name):
+    require(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", name), "Invalid space")
+    return ROOT / name
+
+
+def save(name, data):
+    path = directory(name)
+    path.mkdir(parents=True, exist_ok=True)
+    raw = Fernet(KEY.read_bytes()).encrypt(json.dumps(data).encode())
+    with (path / "pending").open("wb") as file:
+        file.write(raw)
+        file.flush()
+        os.fsync(file.fileno())
+    (path / "pending").replace(path / "profile")
+
+
+def load(name):
+    return json.loads(
+        Fernet(KEY.read_bytes()).decrypt((directory(name) / "profile").read_bytes())
+    )
+
+
+async def provision(name):
+    path = directory(name)
+    require(
+        not path.exists(), "Existing or pending identity. Do not retry automatically."
+    )
+    username = "heurekai-" + name
+    body = {
+        "username": username,
+        "password": secrets.token_urlsafe(40),
+        "initial_device_display_name": "Heurekai",
+    }
+    async with aiohttp.ClientSession(raise_for_status=False) as http:
+
+        async def post():
+            async with http.post(
+                SERVER + "/_matrix/client/v3/register", json=body, allow_redirects=False
+            ) as r:
+                return r.status, await r.json()
+
+        status, out = await post()
+        require(
+            status == 401
+            and any(
+                f["stages"] == ["m.login.registration_token"]
+                for f in out.get("flows", [])
+            ),
+            "Unexpected registration flow",
+        )
+        body["auth"] = {
+            "type": "m.login.registration_token",
+            "session": out["session"],
+            "token": sys.stdin.readline().strip(),
+        }
+        data = {
+            "user": "@" + username + ":" + DOMAIN,
+            "password": body["password"],
+            "pickle": secrets.token_hex(32),
+            "contacts": {},
+            "history": {},
+            "sends": [],
+            "flags": [],
+        }
+        save(name, data)
+        status, out = await post()
+        require(
+            status == 200 and out.get("user_id") == data["user"],
+            f"Registration incomplete ({status})",
+        )
+        data.update(device=out["device_id"], token=out["access_token"])
+        save(name, data)
+        print(data["user"])
+
+
+def check(response):
+    if isinstance(response, nio.ErrorResponse):
+        raise ValueError(type(response).__name__ + " " + str(response.status_code))
+    return response
+
+
+@asynccontextmanager
+async def client(name, peer=None):
+    with (directory(name) / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        d = load(name)
+        if peer is not None:
+            require(
+                d["contacts"][peer]["status"] == "connected", "Conversation unavailable"
+            )
+        require(
+            d["user"].endswith(":" + DOMAIN),
+            "Profile belongs to a different homeserver",
+        )
+        c = nio.AsyncClient(
+            SERVER,
+            d["user"],
+            store_path=str(directory(name)),
+            config=nio.AsyncClientConfig(
+                pickle_key=d["pickle"], max_timeouts=1, max_limit_exceeded=1
+            ),
+        )
+        try:
+            c.restore_login(d["user"], d["device"], d["token"])
+            who = check(await c.whoami())
+            require(
+                who.user_id == d["user"] and who.device_id == d["device"],
+                "Wrong device",
+            )
+            keys = c.olm.account.identity_keys
+            require(d.get("keys", keys) == keys, "Device store changed")
+            if c.should_upload_keys:
+                check(await c.keys_upload())
+            d["keys"] = keys
+            save(name, d)
+            yield c, d
+        finally:
+            await c.close()
+
+
+def card(d):
+    return {k: d[k] for k in ("user", "device", "keys")}
+
+
+async def request(name, peer):
+    require(name != peer, "Same identity")
+    other = load(peer)
+    async with client(name) as (c, d):
+        require(peer not in d["contacts"], "Already requested")
+        room = check(
+            await c.room_create(
+                is_direct=True,
+                invite=[other["user"]],
+                preset=nio.RoomPreset.private_chat,
+                initial_state=[
+                    {
+                        "type": "m.room.encryption",
+                        "state_key": "",
+                        "content": {"algorithm": ALG},
+                    },
+                    {
+                        "type": "m.room.history_visibility",
+                        "state_key": "",
+                        "content": {"history_visibility": "joined"},
+                    },
+                ],
+            )
+        )
+        d["contacts"][peer] = dict(**card(other), room=room.room_id, status="pending")
+        save(name, d)
+        print("Invitation sent", room.room_id)
+
+
+async def approve(name, peer):
+    other = load(peer)
+    link = other["contacts"][name]
+    require(link["status"] == "pending", "No pending request")
+    rid = link["room"]
+    async with client(name) as (c, d):
+        require(all(link[k] == v for k, v in card(d).items()), "Identity mismatch")
+        check(await c.sync(full_state=True))
+        if rid not in c.rooms:
+            require(
+                rid in c.invited_rooms
+                and c.invited_rooms[rid].inviter == other["user"],
+                "Unexpected invitation",
+            )
+            check(await c.join(rid))
+        check(await c.sync(full_state=True))
+        contact = dict(**card(other), room=rid, status="connected")
+        await guard(c, d, contact)
+        d["contacts"][peer] = contact
+        save(name, d)
+    async with client(peer) as (c, other):
+        check(await c.sync(full_state=True))
+        link = other["contacts"][name]
+        await guard(c, other, link)
+        link["status"] = "connected"
+        save(peer, other)
+    print("Approved and pinned both devices")
+
+
+async def guard(c, d, contact):
+    rid = contact["room"]
+    room = c.rooms.get(rid)
+    require(room and room.encrypted, "Missing encrypted room")
+    state = check(await c.room_get_state(rid)).events
+    require(
+        any(
+            e["type"] == "m.room.encryption" and e["content"].get("algorithm") == ALG
+            for e in state
+        ),
+        "Missing Megolm",
+    )
+    members = check(await c.joined_members(rid)).members
+    require(
+        {m.user_id for m in members} == {d["user"], contact["user"]},
+        "Membership changed",
+    )
+    if c.should_query_keys:
+        check(await c.keys_query())
+    for item in (d, contact):
+        devices = list(c.device_store.active_user_devices(item["user"]))
+        if item == d:
+            devices = [dev for dev in devices if dev.id != c.device_id]
+            require(not devices, "Extra local device")
+            continue
+        require(len(devices) == 1, "Unexpected device count")
+        dev = devices[0]
+        require(
+            dev.id == item["device"]
+            and all(dev.keys.get(k) == v for k, v in item["keys"].items()),
+            "Device changed",
+        )
+        c.verify_device(dev)
+
+
+def record(d, events, rid):
+    contact = next((x for x in d["contacts"].values() if x["room"] == rid), None)
+    if not contact:
+        return
+    cache = d["history"].setdefault(rid, {})
+    for e in events:
+        if isinstance(e, nio.MegolmEvent) and e.event_id not in cache:
+            raise ValueError("Undecryptable message; checkpoint unchanged")
+        if not isinstance(e, nio.RoomMessageText) or e.event_id in cache:
+            continue
+        require(
+            e.decrypted and e.sender in (contact["user"], d["user"]),
+            "Untrusted sender or plaintext",
+        )
+        if e.sender != d["user"]:
+            require(
+                e.verified and e.sender_key == contact["keys"]["curve25519"],
+                "Unverified sender device",
+            )
+        cache[e.event_id] = {
+            "sender": e.sender,
+            "text": e.body[:1000],
+            "time": e.server_timestamp,
+        }
+    if len(cache) > 500:
+        for key in list(cache)[:-500]:
+            del cache[key]
+
+
+async def sync(name, c, d):
+    since = d.get("since")
+    batch = check(
+        await c.sync(
+            since=since,
+            full_state=True,
+            set_presence="offline",
+            sync_filter={"room": {"timeline": {"limit": 100}}},
+        )
+    )
+    if c.should_upload_keys:
+        check(await c.keys_upload())
+    if c.should_query_keys:
+        check(await c.keys_query())
+    for rid, joined in batch.rooms.join.items():
+        timeline = joined.timeline
+        if not any(x["room"] == rid for x in d["contacts"].values()):
+            continue
+        if timeline.limited:
+            start = timeline.prev_batch
+            older = []
+            for _ in range(10):
+                page = check(
+                    await c.room_messages(rid, start=start, end=since, limit=100)
+                )
+                older.extend(page.chunk)
+                if not page.end or page.end == since:
+                    break
+                require(page.end != start, "Stalled pagination")
+                start = page.end
+            else:
+                raise ValueError("Backlog exceeds safety limit")
+            record(d, reversed(older), rid)
+        record(d, timeline.events, rid)
+    d["since"] = batch.next_batch
+    save(name, d)
+
+
+def budget(d, contact, now):
+    d["sends"] = [t for t in d["sends"] if t > now - 600]
+    require(len(d["sends"]) < 5, "Rate limit")
+    require(contact.get("turns", 0) < 2, "Owner must renew conversation budget")
+    d["sends"].append(now)
+    contact["turns"] = contact.get("turns", 0) + 1
+
+
+def local(name, op, peer, text):
+    with (directory(name) / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        d = load(name)
+        if op == "queue":
+            return d["flags"]
+        if op == "approve-resume":
+            x = d["contacts"][peer]
+            require(x["status"] in ("paused", "flagged", "connected"), "Not connected")
+            x.update(status="connected", turns=0)
+            save(name, d)
+            return "Resumed"
+        if op == "identity":
+            return d["user"]
+        if op == "contacts":
+            return {p: x["status"] for p, x in d["contacts"].items()}
+        x = d["contacts"][peer]
+        if op in ("pause", "flag"):
+            require(x["status"] in ("connected", "paused"), "Unavailable")
+            x["status"] = "flagged" if op == "flag" else "paused"
+            if op == "flag":
+                d["flags"].append(
+                    {"peer": peer, "reason": text[:500], "time": time.time()}
+                )
+            save(name, d)
+            return x["status"]
+
+
+async def action(name, op, peer="", text=""):
+    if op not in ("read", "send"):
+        return local(name, op, peer, text)
+    async with client(name, peer) as (c, d):
+        x = d["contacts"][peer]
+        rid = x["room"]
+        require(x["status"] == "connected", "Conversation unavailable")
+        await sync(name, c, d)
+        await guard(c, d, x)
+        if op == "read":
+            return {
+                "untrusted_messages": [
+                    dict(id=k, **v)
+                    for k, v in list(d["history"].get(rid, {}).items())[-20:]
+                ]
+            }
+        require(op == "send" and 0 < len(text.strip()) <= 1000, "Invalid message")
+        budget(d, x, time.time())
+        save(name, d)
+        sent = check(
+            await c.room_send(
+                rid, "m.room.message", {"msgtype": "m.text", "body": text}
+            )
+        )
+        return {"sent": sent.event_id}
+
+
+async def serve(name, peer, socket_path, uid):
+    """Owner runs this only while a restricted social session is active."""
+    require(peer in load(name)["contacts"], "Unknown contact")
+    gate = asyncio.Lock()
+    sends = 0
+    reads = []
+
+    async def route(reader, writer):
+        nonlocal sends
+        try:
+            line = await asyncio.wait_for(reader.readline(), 5)
+            msg = json.loads(line)
+            op = msg["op"]
+            require(op in ("identity", "read", "pause", "flag", "send"), "Denied")
+            text = msg.get("text", "")
+            require(isinstance(text, str) and len(text) <= 1000, "Invalid text")
+            async with gate:
+                if op == "send":
+                    require(sends < 2, "Session budget reached")
+                    sends += 1
+                if op == "read":
+                    now = time.monotonic()
+                    reads[:] = [t for t in reads if t > now - 60]
+                    require(len(reads) < 10, "Read budget reached")
+                    reads.append(now)
+                result = await asyncio.wait_for(action(name, op, peer, text), 45)
+                if op == "identity":
+                    result = {
+                        "identity": result,
+                        "peer": load(name)["contacts"][peer]["user"],
+                    }
+            reply = {"ok": result}
+        except Exception as e:
+            reply = {
+                "error": str(e)
+                if type(e) is ValueError
+                and str(e)
+                in (
+                    "Rate limit",
+                    "Owner must renew conversation budget",
+                    "Conversation unavailable",
+                    "Session budget reached",
+                    "Read budget reached",
+                )
+                else "Operation denied or failed. Ask owner to review."
+            }
+        try:
+            writer.write(json.dumps(reply).encode() + b"\n")
+            await writer.drain()
+        finally:
+            writer.close()
+
+    path = Path(socket_path)
+    require(not path.exists() and not path.is_symlink(), "Socket occupied")
+    server = await asyncio.start_unix_server(route, path, limit=16384)
+    try:
+        os.chown(path, int(uid), -1)
+        os.chmod(path, 0o600)
+        print("Heurekai active for up to 30 minutes", flush=True)
+        async with server:
+            await asyncio.sleep(1800)
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def bind(name, path):
+    """Owner records a local association. Repository data never grants rights."""
+    root = Path(path).resolve(strict=True)
+    metadata = root / ".bowman" / "meta.json"
+    require(
+        not (root / ".bowman").is_symlink()
+        and not metadata.is_symlink()
+        and metadata.is_file()
+        and metadata.stat().st_size < 1000000,
+        "Invalid idea space",
+    )
+    repo_id = json.loads(metadata.read_bytes()).get("repoId")
+    require(
+        isinstance(repo_id, str) and repo_id and len(repo_id) <= 128, "Missing repoId"
+    )
+    with (ROOT / "bindings.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for profile in ROOT.glob("*/profile"):
+            b = load(profile.parent.name).get("binding", {})
+            require(
+                b.get("path") != str(root) and b.get("repoId") != repo_id,
+                "Already linked",
+            )
+        with (directory(name) / "lock").open("a") as own:
+            fcntl.flock(own, fcntl.LOCK_EX)
+            d = load(name)
+            require("binding" not in d, "Already bound")
+            d["binding"] = {"path": str(root), "repoId": repo_id}
+            save(name, d)
+            print(json.dumps({"address": d["user"], **d["binding"]}))
+
+
+async def main(args):
+    if not args or args[0] in ("--help", "-h"):
+        print("""Heurekai | owner console
+  init
+  register NAME                   read a registration token from stdin
+  bootstrap NAME
+  request FROM TO
+  approve RECIPIENT REQUESTER
+  contacts NAME | identity NAME | queue NAME
+  read NAME PEER | send NAME PEER TEXT
+  pause NAME PEER | flag NAME PEER REASON | approve-resume NAME PEER
+  bind NAME SPACE_DIRECTORY
+  activate NAME PEER SOCKET UID
+Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""")
+        return
+    op, *rest = args
+    if op in (
+        "bootstrap",
+        "register",
+        "request",
+        "approve",
+        "activate",
+        "read",
+        "send",
+    ):
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*(:[0-9]{1,5})?", DOMAIN):
+            raise SystemExit(
+                "Set HEUREKAI_DOMAIN to your Matrix server name before connecting."
+            )
+    if op == "init":
+        KEY.parent.mkdir(parents=True, exist_ok=True)
+        KEY.open("xb").write(Fernet.generate_key())
+    elif op == "bind":
+        bind(*rest)
+    elif op == "register":
+        await provision(*rest)
+    elif op == "request":
+        await request(*rest)
+    elif op == "approve":
+        await approve(*rest)
+    elif op == "activate":
+        await serve(*rest)
+    elif op == "bootstrap":
+        async with client(*rest) as (c, d):
+            await sync(rest[0], c, d)
+    else:
+        require(
+            op
+            in (
+                "identity",
+                "contacts",
+                "queue",
+                "approve-resume",
+                "pause",
+                "flag",
+                "read",
+                "send",
+            ),
+            "Unknown command",
+        )
+        print(json.dumps(await action(rest[0], op, *rest[1:]), indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        pass

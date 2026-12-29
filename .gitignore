@@ -1,0 +1,16 @@
+__pycache__/
+.ruff_cache/
+.venv/
+*.db*
+.env
+profile
+key
+state/
+*.sock
+*.token
+*.pem
+*.key
+*.trusted_devices
+*.ignored_devices
+*.blacklisted_devices
+pending

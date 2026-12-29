@@ -1,0 +1,115 @@
+import asyncio
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+import heurekai as h
+
+
+class Safety(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        env = patch.multiple(h, ROOT=root, KEY=root / "key")
+        env.start()
+        self.addCleanup(env.stop)
+        h.KEY.write_bytes(h.Fernet.generate_key())
+        h.save(
+            "a",
+            {
+                "user": "@a:example.org",
+                "flags": [],
+                "contacts": {
+                    "b": {
+                        "user": "@b:example.org",
+                        "room": "!test",
+                        "status": "connected",
+                    }
+                },
+            },
+        )
+
+    def test_limit_survives_reload(self):
+        for _ in range(2):
+            d = h.load("a")
+            d.setdefault("sends", [])
+            h.budget(d, d["contacts"]["b"], time.time())
+            h.save("a", d)
+        with self.assertRaises(ValueError):
+            h.budget(d, d["contacts"]["b"], time.time() + 900)
+
+    def test_bind(self):
+        space = h.ROOT / "example"
+        (space / ".bowman").mkdir(parents=True)
+        meta = space / ".bowman" / "meta.json"
+        meta.write_text('{"repoId":"1234"}')
+        h.bind("a", space)
+        self.assertEqual(h.load("a")["binding"]["repoId"], "1234")
+        self.assertEqual(meta.read_text(), '{"repoId":"1234"}')
+        with self.assertRaises(ValueError):
+            h.bind("a", space)
+
+    def test_rate(self):
+        with self.assertRaisesRegex(ValueError, "Rate limit"):
+            h.budget({"sends": [90] * 5}, {}, 100)
+
+    def test_paths(self):
+        for name in ("../admin", "a/b", "@test", "A", ""):
+            with self.assertRaises(ValueError):
+                h.directory(name)
+
+    async def test_mcp(self):
+        sock = h.ROOT / "socket"
+        server = asyncio.create_task(h.serve("a", "b", sock, os.getuid()))
+        try:
+            for _ in range(100):
+                if sock.exists():
+                    break
+                await asyncio.sleep(0.01)
+            async with session(sock) as s:
+                self.assertEqual(
+                    await invoke(s, "identity"),
+                    {"ok": {"identity": "@a:example.org", "peer": "@b:example.org"}},
+                )
+                self.assertEqual(
+                    await invoke(s, "flag", reason="unsafe"), {"ok": "flagged"}
+                )
+                self.assertIn("error", await invoke(s, "send", text="must not leave"))
+                self.assertEqual(h.local("a", "queue", "", "")[0]["reason"], "unsafe")
+                self.assertNotIn(b"unsafe", (h.ROOT / "a" / "profile").read_bytes())
+                r, w = await asyncio.open_unix_connection(sock)
+                w.write(b'{"op":"approve-resume"}\n')
+                self.assertIn("error", json.loads(await r.readline()))
+                w.close()
+                self.assertEqual(h.local("a", "contacts", "", "")["b"], "flagged")
+        finally:
+            server.cancel()
+            await asyncio.gather(server, return_exceptions=True)
+
+
+@h.asynccontextmanager
+async def session(sock):
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=[str(Path(__file__).with_name("social_mcp.py")), str(sock)],
+    )
+    async with stdio_client(params) as (r, w), ClientSession(r, w) as s:
+        await s.initialize()
+        assert {t.name for t in (await s.list_tools()).tools} == {
+            "social_" + k for k in ("identity", "read", "pause", "flag", "send")
+        }
+        yield s
+
+
+async def invoke(s, op, **args):
+    out = await s.call_tool("social_" + op, args)
+    return json.loads(out.content[0].text)
