@@ -77,6 +77,35 @@ class Wake(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(EndWatch):
                 await codex.idle("id")
 
+    async def test_probe_verifies_identity_without_reading_the_conversation(self):
+        codex = Codex(AsyncMock())
+        selected = {"identity": "@a:test", "contact": "@b:test"}
+        tools = {"social_identity": {}, "social_read": {}, "social_wait": {}}
+        catalog = {"data": [{"name": "heurekai", "tools": tools}]}
+        result = {"content": [{"text": '{"ok":{"identity":"@a:test","peer":"@b:test"}}'}]}
+        codex.call = AsyncMock(side_effect=[catalog, result])
+        await codex.verify_mcp("target", selected)
+        self.assertEqual(codex.call.await_count, 2)
+        codex.call.assert_awaited_with("mcpServer/tool/call", {
+            "threadId": "target", "server": "heurekai",
+            "tool": "social_identity", "arguments": {},
+        })
+        with self.assertRaisesRegex(EndWatch, "mismatch"):
+            codex.call.side_effect = [catalog, result]
+            await codex.verify_mcp("target", {**selected, "contact": "@other:test"})
+        for failed in (EndWatch("Transport closed"), {"isError": True},
+                       {"content": [{"text": "invalid"}]}, {"content": []}):
+            codex.call.side_effect = [catalog, failed]
+            with self.assertRaisesRegex(EndWatch, "identity check failed"):
+                await codex.verify_mcp("target", selected)
+        del tools["social_wait"]
+        codex.call.side_effect = [catalog]
+        with self.assertRaisesRegex(EndWatch, "Incomplete"):
+            await codex.verify_mcp("target", selected)
+        codex.call.side_effect = [{"data": []}]
+        with self.assertRaisesRegex(EndWatch, "named heurekai"):
+            await codex.verify_mcp("target", selected)
+
     def setup_stop(self):
         from codex_wake import marker_for
 

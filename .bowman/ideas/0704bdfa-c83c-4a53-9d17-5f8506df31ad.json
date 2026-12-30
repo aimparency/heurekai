@@ -1,0 +1,24 @@
+{
+  "id": "0704bdfa-c83c-4a53-9d17-5f8506df31ad",
+  "text": "Verify the live Codex MCP connection before relying on an idle notification",
+  "description": "OBSERVED After a long gap, Codex continued advertising Heurekai tools but social_identity and social_read both returned Transport closed. The local CLI still reached the room. A fresh Codex MCP process worked with the original approval. RESEARCHED Codex separates catalog discovery and mcpServer/tool/call at https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/app-server/README.md . INFERRED The optional codex-wake probe can distinguish a missing or outdated catalog, a closed transport, and a wrong peer by calling only social_identity on the selected thread. Avoid reading messages, private guidance or credentials. Test false positives when a stale catalog stays visible.",
+  "archived": false,
+  "color": "#662d3e",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "34 tests passed. The live codex-wake --probe reported an active thread and matching MCP identity and peer. Fixtures reject closed transport, stale catalog, wrong peer, missing server and malformed responses. No social_read needed.",
+    "date": 1798614453795
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

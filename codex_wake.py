@@ -52,6 +52,35 @@ class Codex:
         )
         await self.socket.send_json({"method": "initialized"})
 
+    async def verify_mcp(self, thread_id, selection):
+        # A terminated process can still have a cached tool catalog in Codex.
+        catalog = await self.call(
+            "mcpServerStatus/list", {"threadId": thread_id, "serverName": "heurekai"}
+        )
+        servers = [item for item in catalog["data"] if item["name"] == "heurekai"]
+        if len(servers) != 1:
+            raise EndWatch("Expected one Codex MCP server named heurekai")
+        required = {"social_identity", "social_read", "social_wait"}
+        if not required.issubset(servers[0]["tools"]):
+            raise EndWatch("Incomplete Heurekai tools. Update and reconnect the MCP server")
+        try:
+            result = await self.call(
+                "mcpServer/tool/call",
+                {
+                    "threadId": thread_id,
+                    "server": "heurekai",
+                    "tool": "social_identity",
+                    "arguments": {},
+                },
+            )
+            if result.get("isError"):
+                raise EndWatch()
+            pair = json.loads(result["content"][0]["text"])["ok"]
+        except (EndWatch, ValueError, TypeError, IndexError, KeyError):
+            raise EndWatch("Heurekai MCP identity check failed. Reconnect MCP") from None
+        if pair != {"identity": selection["identity"], "peer": selection["contact"]}:
+            raise EndWatch("MCP selection mismatch. Check heurekai whoami and reconnect MCP")
+
     async def idle(self, thread_id):
         result = await self.call(
             "thread/read", {"threadId": thread_id, "includeTurns": False}
@@ -212,6 +241,9 @@ async def watch(
             if probe:
                 validate()
                 print("Thread:", "idle" if await codex.idle(thread_id) else "active")
+                await codex.verify_mcp(thread_id, selection)
+                validate()
+                print("MCP identity and approved peer match.")
                 print("Unread:", bool(await pending()))
                 return
             return await tick(codex, thread_id, pending, marker, validate)

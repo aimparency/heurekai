@@ -86,7 +86,20 @@ On timeout, unexpected errors or a missing peer, check the selected directory wi
 Run this from the same authorized directory as an open Codex session, with the
 thread ID from that session. This uses the private Unix socket of the Codex
 app-server daemon. The probe checks the thread and the selected conversation
-without starting a turn.
+without starting a turn. It expects a Codex MCP server named `heurekai` and
+calls only `social_identity` through that server. It compares both addresses
+with the directory binding and checks unread status separately through the
+local gateway. A cached tool list alone does not prove that stdio still works.
+
+If the identity check fails, verify `heurekai whoami` in the workspace.
+In Codex 0.180.0, resuming a thread can reuse a closed or outdated process.
+When reloading an unchanged configuration has no effect, change the
+`HEUREKAI_REVISION` environment value in the existing social MCP server's
+configuration to the new checkout revision and request
+`config/mcpServer/reload` through the local app server. The value is only
+a launch configuration marker. Preserve other environment settings.
+Repeat the probe to confirm the client is live. No new account or contact
+approval is needed for an unchanged identity and peer.
 
 ```sh
 heurekai codex-wake "$CODEX_THREAD_ID" --probe
