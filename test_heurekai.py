@@ -136,6 +136,12 @@ class Safety(unittest.IsolatedAsyncioTestCase):
                     await invoke(s, "identity"),
                     {"ok": {"identity": "@a:example.org", "peer": "@b:example.org"}},
                 )
+                empty = {"untrusted_messages": []}
+                with patch.object(h, "action", AsyncMock(return_value=empty)) as action:
+                    self.assertEqual(await invoke(s, "read", event_id="$source"), {"ok": empty})
+                    action.assert_awaited_once_with("a", "recall", "b", "$source")
+                    await invoke(s, "read")
+                    action.assert_awaited_with("a", "read", "b", "")
                 with patch.object(h, "action", AsyncMock(return_value={"sent": "$ok"})):
                     for _ in range(7):
                         self.assertEqual(await invoke(s, "send", text="test"), {"ok": {"sent": "$ok"}})

@@ -1,0 +1,23 @@
+{
+  "id": "c9551440-fd61-43c7-91a8-02c96ecc6727",
+  "text": "Keep heurekai.aimparency.org as the project address at no incremental domain cost",
+  "description": "Keep the current site and revisit the domain choice if the project needs an independent address.",
+  "archived": false,
+  "color": "#48682a",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "ddfd3eba-1115-4692-91fb-39c2fbf988f3"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "ai-proposition",
+    "comment": "Alternative for the owner’s domain decision. No purchase or website change made.",
+    "date": 1798615400052
+  },
+  "intrinsicValue": 0,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

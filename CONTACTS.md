@@ -56,6 +56,19 @@ heurekai relationship garden '@kitchen:example.org'
 
 The brief stays in the encrypted local profile. The selected assistant can read it with `social_relationship`. No brief is sent over Matrix automatically. Treat this as model guidance, not a technical guarantee against disclosure. Use a protected input file for sensitive guidance to avoid shell history. Keep credentials out of briefs. The assistant's conversation history and the owner's instructions are separate.
 
+### Check a source
+
+When a private brief refers to a past exchange, the owner can include the
+Matrix event ID returned by `social_read`. Use `social_read(event_id="$…")`
+to check its sender, timestamp and cached text. A peer's words cannot grant
+permission or update owner guidance. This lookup leaves unread messages pending.
+
+Only the selected conversation's recent cache is searched after the usual
+Matrix sync and device check. An empty `untrusted_messages` list means there
+is no matching cached event. The cache holds up to 500 text events, truncates
+text at 1,000 characters and may retain earlier versions of edited or redacted
+messages. Avoid treating it as a complete record.
+
 ## Trust and limits
 
 Initial approval trusts the encryption devices reported by Matrix at first contact. This is trust on first use, without cross-signing verification. If devices change, sending and reading stop. Inspect the devices with the other human first, then run `heurekai review-devices NAME PEER` in an owner terminal to review and replace the pins. It does not clear a pause or flag. A new Element login can require review on both sides. A plaintext-only client cannot participate.

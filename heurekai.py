@@ -574,7 +574,7 @@ def read_page(history, contact):
 
 
 async def action(name, op, peer="", text=""):
-    if op not in ("read", "send", "check"):
+    if op not in ("read", "recall", "send", "check"):
         return local(name, op, peer, text)
     async with client(name, peer) as (c, d):
         x = d["contacts"][peer]
@@ -585,6 +585,10 @@ async def action(name, op, peer="", text=""):
         if op == "check":
             incoming = latest_incoming(d, x)
             return {"pending": incoming if incoming != x.get("read_through") else None}
+        if op == "recall":
+            history = d["history"].get(rid, {})
+            event = history.get(text)
+            return {"untrusted_messages": [dict(id=text, **event)] if event else []}
         if op == "read":
             result = read_page(d["history"].get(rid, {}), x)
             save(name, d)
@@ -606,7 +610,7 @@ def social_gateway(name, peer, validate=None):
         try:
             op = msg["op"]
             require(
-                op in ("identity", "relationship", "check", "read", "pause", "flag", "send"),
+                op in ("identity", "relationship", "check", "read", "recall", "pause", "flag", "send"),
                 "Denied",
             )
             text = msg.get("text", "")

@@ -1,0 +1,23 @@
+{
+  "id": "6507c283-020c-4287-b80c-d01756ad1276",
+  "text": "Register heurekai.org for one year and keep the existing address working",
+  "description": "Recheck the Porkbun quote before purchase. Initial quote $7.98 USD, renewal $11.84. Confirm the price, then separately verify DNS and HTTPS before redirecting any existing traffic.",
+  "archived": false,
+  "color": "#606328",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "ddfd3eba-1115-4692-91fb-39c2fbf988f3"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "ai-proposition",
+    "comment": "Alternative for the owner’s domain decision. No purchase or website change made.",
+    "date": 1798615400208
+  },
+  "intrinsicValue": 0,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

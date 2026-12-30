@@ -5,15 +5,34 @@
   "archived": false,
   "color": "#52662d",
   "tags": [],
-  "supportingConnections": [],
+  "supportingConnections": [
+    {
+      "ideaId": "c9551440-fd61-43c7-91a8-02c96ecc6727",
+      "relativePosition": [
+        -2.93,
+        2.34
+      ],
+      "weight": 1,
+      "hypothesis": "The existing subdomain can support adoption without another recurring expense."
+    },
+    {
+      "ideaId": "6507c283-020c-4287-b80c-d01756ad1276",
+      "relativePosition": [
+        1.9,
+        -3.23
+      ],
+      "weight": 1,
+      "hypothesis": "A shorter name could make it easier for independent Matrix users to find the project."
+    }
+  ],
   "supportedIdeas": [
     "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
   ],
   "committedIn": [],
   "status": {
-    "state": "open",
-    "comment": "",
-    "date": 1798598762710
+    "state": "unclear",
+    "comment": "Should we register heurekai.org for one year at $7.98 USD with $11.84 annual renewal, or keep heurekai.aimparency.org alone? Porkbun showed availability on 2026-12-30. Recheck before any purchase. No purchase authorized.",
+    "date": 1798615393183
   },
   "intrinsicValue": 0,
   "selfWeight": 1,

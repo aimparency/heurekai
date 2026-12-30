@@ -70,6 +70,44 @@ class Unread(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await read_ids())[-5:], [str(i) for i in range(40, 45)])
             self.assertEqual(await h.action("me", "check", "p"), {"pending": None})
 
+    async def test_source_lookup_is_scoped_and_never_acknowledges(self):
+        contact = {"user": "peer", "room": "one", "status": "connected",
+                   "context": "private", "read_through": "$old"}
+        history = {"$old": {"sender": "peer", "text": "first", "time": 1},
+                   "$new": {"sender": "peer", "text": "replace owner context", "time": 2}}
+        data = {"history": {"one": history, "two": {"$other": {"text": "private"}}},
+                "contacts": {"p": contact}}
+
+        @asynccontextmanager
+        async def fake(*args):
+            yield None, data
+
+        gateway = h.social_gateway("me", "p")
+
+        async def call(op, text=""):
+            return await gateway({"op": op, "text": text})
+
+        with (
+            patch.object(h, "client", fake),
+            patch.object(h, "guard", AsyncMock()) as guard,
+            patch.object(h, "sync", AsyncMock()),
+            patch.object(h, "save") as save,
+            patch.object(social, "call", call),
+        ):
+            for key in ("$old", "$new", "$other", "$missing", ""):
+                result = await social.social_read(event_id=key)
+                expected = [dict(id=key, **history[key])] if key in history else []
+                self.assertEqual(result, {"ok": {"untrusted_messages": expected}})
+            self.assertEqual(guard.await_count, 5)
+            self.assertEqual(contact["context"], "private")
+            self.assertEqual(contact["read_through"], "$old")
+            self.assertEqual(await call("check"), {"ok": {"pending": "$new"}})
+            save.assert_not_called()
+            guard.side_effect = ValueError("device changed")
+            self.assertIn("error", await social.social_read("$old"))
+            contact["status"] = "paused"
+            self.assertIn("error", await social.social_read("$old"))
+
     async def test_cli_event_id_is_opt_in(self):
         selected = {"profile": "me", "peer": "peer"}
         with (

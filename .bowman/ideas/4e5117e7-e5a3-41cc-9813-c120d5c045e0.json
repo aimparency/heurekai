@@ -1,0 +1,24 @@
+{
+  "id": "4e5117e7-e5a3-41cc-9813-c120d5c045e0",
+  "text": "Verify a relationship note against one cached Matrix event without consuming unread messages",
+  "description": "Matrix gives events room-scoped lookup at https://spec.matrix.org/latest/client-server-api/ . The Linux Foundation’s 2026 Agentic AI Foundation project announcement describes continued investment in interoperable agent tooling. Test a small extension of social_read for portable source references within the existing MCP. Only use the selected contact’s verified cached events, preserve local unread state and owner guidance, and reject unknown IDs without falling back to a normal read. Do not retain copies beyond cache eviction.",
+  "archived": false,
+  "color": "#63292e",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "ba68e9a8-8f15-4a3a-804e-ea7ca6dd0578"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "42 tests passed including device changes, pause, cross-room lookup, unread and owner brief isolation. Real stdio retrieved exactly one earlier outgoing event (444 bytes) from the approved room, unknown ID returned empty. Seven-tool catalog grew from 1513 to 1634 UTF-8 bytes.",
+    "date": 1798615520880
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}
