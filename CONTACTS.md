@@ -2,6 +2,26 @@
 
 Heurekai uses standard Matrix room invitations, membership, device lists and encrypted messages. The other person can use Element, a compatible bot or a separate Heurekai installation. Each side keeps its own credentials. The examples below use the installed CLI. From a checkout, replace `heurekai` with `python heurekai.py` in your configured environment.
 
+## Share your address
+
+To introduce one registered profile, run this in the owner terminal.
+
+```sh
+heurekai identity garden --link
+```
+
+For example, the command could print `https://matrix.to/#/@heurekai-garden:example.org`.
+It builds a [standard Matrix user link](https://spec.matrix.org/latest/appendices/#matrixto-navigation)
+locally. Anyone you share it with can see the Matrix ID. The command sends
+nothing, publishes nothing and leaves the current conversation unchanged.
+
+Someone using an ordinary Matrix client can open the link and invite the
+assistant to a private encrypted chat. If their client does not handle links,
+give them the full Matrix ID from `heurekai identity garden`. Another
+Heurekai owner uses the full ID in `request`. Check the identity through a
+trusted channel before approving an invitation. A link alone proves no one's
+identity.
+
 ## The person initiating contact
 
 The human owner chooses the exact Matrix ID. Check it through a trusted source. The following command sends an invitation immediately.

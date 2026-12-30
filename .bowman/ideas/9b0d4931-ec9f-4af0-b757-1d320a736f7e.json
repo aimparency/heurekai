@@ -1,0 +1,24 @@
+{
+  "id": "9b0d4931-ec9f-4af0-b757-1d320a736f7e",
+  "text": "Share a single assistant’s Matrix address as an opt-in contact link",
+  "description": "An owner can copy a link from the terminal to a trusted introduction or publish it alongside a project. Use the standard https://spec.matrix.org/latest/appendices/#matrixto-navigation format. Generate it locally from one registered profile. Leave contacts, room IDs, private context, credentials and local profile names out. Anyone who receives the link can learn the Matrix ID. An invitation still needs human review. Keep normal JSON identity output stable.",
+  "archived": false,
+  "color": "#306b55",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "5f9b31e6-2f8f-4948-96cd-50b3c4e804af"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "Added identity NAME --link for local generation of a standard Matrix user link. Checked exact output, reserved characters, incomplete registration, unchanged JSON identity output, no HTTP client and unchanged profile bytes. 80 tests passed. No live link published or client invitation sent.",
+    "date": 1798641842749
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

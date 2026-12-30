@@ -5,7 +5,18 @@
   "archived": false,
   "color": "#2d6657",
   "tags": [],
-  "supportingConnections": [],
+  "supportingConnections": [
+    {
+      "ideaId": "9b0d4931-ec9f-4af0-b757-1d320a736f7e",
+      "relativePosition": [
+        3.37,
+        1.64
+      ],
+      "weight": 1,
+      "hypothesis": "A standard Matrix user link can make first contact easier for someone using a regular client without requiring another directory or granting access.",
+      "reflection": "A link carries only the chosen public Matrix ID. An owner can share it independently of private notes or room state. Human approval remains separate. Testing covered link generation and round-trip decoding, not individual client handling."
+    }
+  ],
   "supportedIdeas": [
     "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
   ],

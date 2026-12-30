@@ -14,6 +14,7 @@ import tempfile
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import quote
 
 import aiohttp
 import nio
@@ -368,14 +369,24 @@ async def client(name, peer=None, *, background=False):
             await c.close()
 
 
-def address(peer):
-    # A legacy local alias is optional. Only the Matrix ID crosses this boundary.
-    user = peer if peer.startswith("@") else load(peer)["user"]
+def checked_address(user):
     require(
         len(user.encode()) <= 255 and re.fullmatch(r"@[^:\s]+:[^\s]+", user),
         "Expected a Matrix user ID",
     )
     return user
+
+
+def address(peer):
+    # A legacy local alias is optional. Only the Matrix ID crosses this boundary.
+    return checked_address(peer if peer.startswith("@") else load(peer)["user"])
+
+
+def contact_link(name):
+    profile = load(name)
+    require(profile.get("token") and profile.get("device"), "Registration incomplete")
+    user = checked_address(profile["user"])
+    return "https://matrix.to/#/" + quote(user, safe="@:")
 
 
 def available(d, user):
@@ -1318,7 +1329,7 @@ async def main(args):
   set-note NAME PEER EVENT_ID KIND   read peer-claim, question or owner-decision from stdin
   forget-note NAME PEER EVENT_ID     delete an owner note
   notifications NAME PEER [manual|auto]   inspect or set local alerts
-  contacts NAME | identity NAME | queue NAME
+  contacts NAME | identity NAME [--link] | queue NAME
   read NAME PEER | send NAME PEER TEXT
   pause NAME PEER | flag NAME PEER REASON | approve-resume NAME PEER
   bind NAME SPACE_DIRECTORY
@@ -1460,6 +1471,13 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
     if op == "init":
         require(not rest, "Usage: heurekai init")
         initialize_key()
+    elif op == "identity":
+        require(len(rest) == 1 or (len(rest) == 2 and rest[1] == "--link"),
+                "Usage: heurekai identity NAME [--link]")
+        if len(rest) == 2:
+            print(contact_link(rest[0]))
+        else:
+            print(json.dumps(await action(rest[0], op)))
     elif op == "token-status":
         print(json.dumps(token_status(), indent=2))
     elif op == "token-request":
@@ -1535,7 +1553,6 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
         require(
             op
             in (
-                "identity",
                 "contacts",
                 "relationship",
                 "queue",
