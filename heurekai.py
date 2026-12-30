@@ -390,6 +390,16 @@ async def serve(name, peer, socket_path, uid):
             line = await asyncio.wait_for(reader.readline(), 5)
             msg = json.loads(line)
             op = msg["op"]
+            if "expected" in msg:
+                profile = load(name)
+                require(
+                    msg["expected"]
+                    == {
+                        "identity": profile["user"],
+                        "peer": profile["contacts"][peer]["user"],
+                    },
+                    "Pairing changed",
+                )
             require(op in ("identity", "read", "pause", "flag", "send"), "Denied")
             text = msg.get("text", "")
             require(isinstance(text, str) and len(text) <= 1000, "Invalid text")

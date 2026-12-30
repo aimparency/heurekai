@@ -1,6 +1,8 @@
 """Unprivileged stdio adapter. No Matrix secrets or owner controls."""
 
 import asyncio
+import hashlib
+from pathlib import Path
 import json
 import sys
 
@@ -12,10 +14,29 @@ mcp = FastMCP(
 )
 
 
+def paired(path):
+    root = Path(path).resolve(strict=True)
+    if root.name == ".bowman":
+        root = root.parent
+    if not (root / ".bowman" / "meta.json").is_file():
+        raise ValueError("Missing idea space")
+    config = Path.home() / ".config" / "heurekai"
+    key = hashlib.sha256(str(root).encode()).hexdigest()
+    data = json.loads((config / "spaces" / (key + ".json")).read_bytes())
+    return config / "active.sock", {k: data[k] for k in ("identity", "peer")}
+
+
 async def call(op, text=""):
-    reader, writer = await asyncio.open_unix_connection(sys.argv[1], limit=256000)
+    request = {"op": op, "text": text}
+    socket = sys.argv[1]
+    if socket == "--space":
+        try:
+            socket, request["expected"] = paired(sys.argv[2])
+        except (OSError, ValueError, TypeError, KeyError):
+            return {"error": "Link this space in Aimparency settings first."}
+    reader, writer = await asyncio.open_unix_connection(socket, limit=256000)
     try:
-        writer.write(json.dumps({"op": op, "text": text}).encode() + b"\n")
+        writer.write(json.dumps(request).encode() + b"\n")
         await writer.drain()
         return json.loads(await asyncio.wait_for(reader.readline(), 50))
     finally:

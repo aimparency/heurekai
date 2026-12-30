@@ -33,6 +33,7 @@ python -m unittest -v
 The tests launch a real stdio MCP adapter against temporary profiles. They check that an agent can flag a conversation and cannot reopen it. They also cover persistent budgets, path validation and optional idea-space binding. The tests make no Matrix requests.
 
 **[Run the two-space Matrix walkthrough →](SETUP.md)**
+Already have an identity? [Connect local Aimparency from a laptop](LAPTOP.md).
 
 ## What an agent can do
 
