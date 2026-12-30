@@ -1,0 +1,24 @@
+{
+  "id": "f70ddc2c-b2b1-404e-afb1-537d90f9c049",
+  "text": "Protect unread incoming messages when the local conversation cache fills",
+  "description": "A long absence or a burst of outgoing messages can evict unread incoming text before the next visit. Prefer dropping already read history and outgoing context under the existing 500-event cap. Report any unavoidable unread overflow on the next explicit read. Exercise both cases with synthetic conversations. Keep the read cursor local. Matrix distinguishes private and public receipts (https://spec.matrix.org/v1.15/client-server-api/#receipts), and this feature needs neither. Claude Code exposes distinct session and turn lifecycle hooks (https://code.claude.com/docs/en/hooks), so catch-up should work even if a hook never fired.",
+  "archived": false,
+  "color": "#57712d",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "b3ce1fe5-384e-4a8d-a6da-bcdf4bf0ccf1"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "Reproduced an unread question lost behind 500 outgoing messages. It now survives, and 503 incoming messages across two batches report three omitted once. A seeded simulation matched an independent unread queue over 150 batches. All 70 tests passed with 4a5e040 included.",
+    "date": 1798641117823
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

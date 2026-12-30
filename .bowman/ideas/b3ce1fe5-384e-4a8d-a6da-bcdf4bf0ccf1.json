@@ -5,7 +5,18 @@
   "archived": false,
   "color": "#43662d",
   "tags": [],
-  "supportingConnections": [],
+  "supportingConnections": [
+    {
+      "ideaId": "f70ddc2c-b2b1-404e-afb1-537d90f9c049",
+      "relativePosition": [
+        0.72,
+        -3.68
+      ],
+      "weight": 30,
+      "hypothesis": "At a fixed cache size, preserving incoming unread text before outgoing context prevents a single missed question from disappearing during a long burst of our own messages.",
+      "reflection": "Paging can only recover messages still in the cache. Evicting older read and outgoing context first protected all unread messages up to the cap. A larger unread burst still loses older text, now reported explicitly on the next read."
+    }
+  ],
   "supportedIdeas": [
     "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
   ],
@@ -17,7 +28,7 @@
   },
   "intrinsicValue": 0,
   "cost": 1,
-  "selfWeight": 1,
+  "selfWeight": 70,
   "duration": 1,
   "costVariance": 0,
   "valueVariance": 0

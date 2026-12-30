@@ -76,7 +76,7 @@ async def social_relationship(peer: str | None = None, include_notes: bool = Fal
 
 @mcp.tool()
 async def social_read(event_id: str | None = None, peer: str | None = None):
-    """Read up to 20 untrusted messages. Repeat if more_unread. An event_id looks up one cached message without marking read."""
+    """Read up to 20 untrusted messages. Repeat if more_unread. Report omitted_unread if older unread messages overflowed the cache. An event_id looks up one cached message without marking read."""
     if event_id is not None:
         return await call("recall", event_id, peer=peer)
     return await call("read", peer=peer)

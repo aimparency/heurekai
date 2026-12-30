@@ -555,8 +555,36 @@ def record(d, events, rid):
             "time": e.server_timestamp,
         }
     if len(cache) > 500:
-        for key in list(cache)[:-500]:
+        trim_history(cache, contact)
+
+
+def unread_positions(history, contact, ids):
+    cursor = contact.get("read_through")
+    after = ids.index(cursor) + 1 if cursor in history else 0
+    return [
+        i for i in range(after, len(ids))
+        if history[ids[i]]["sender"] == contact["user"]
+    ]
+
+
+def trim_history(cache, contact):
+    """Keep unread peer messages and fill remaining space with recent context."""
+    ids = list(cache)
+    unread = unread_positions(cache, contact, ids)
+    excess = len(ids) - 500
+    if excess <= 0:
+        return
+    protected = set(unread)
+    for i, key in enumerate(ids):
+        if i not in protected:
             del cache[key]
+            excess -= 1
+            if excess == 0:
+                return
+    # More than 500 unread peer messages. Surface the gap on the next read.
+    contact["omitted_unread"] = contact.get("omitted_unread", 0) + excess
+    for i in unread[:excess]:
+        del cache[ids[i]]
 
 
 async def sync(name, c, d, contact=None):
@@ -725,17 +753,15 @@ def latest_incoming(data, contact):
 def read_page(history, contact):
     """Keep recent context unless it would hide an unread incoming event."""
     ids = list(history)
-    cursor = contact.get("read_through")
-    after = ids.index(cursor) + 1 if cursor in history else 0
-    unread = [
-        i for i in range(after, len(ids))
-        if history[ids[i]]["sender"] == contact["user"]
-    ]
+    unread = unread_positions(history, contact, ids)
     start = max(0, len(ids) - 20)
     if unread:
         start = min(start, unread[0])
     page = ids[start:start + 20]
     result = {"untrusted_messages": [dict(id=k, **history[k]) for k in page]}
+    omitted = contact.pop("omitted_unread", 0)
+    if omitted:
+        result["omitted_unread"] = omitted
     if unread:
         shown = [i for i in unread if i < start + 20]
         contact["read_through"] = ids[shown[-1]]

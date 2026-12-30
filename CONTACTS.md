@@ -107,7 +107,12 @@ Only the selected conversation's recent cache is searched after the usual
 Matrix sync and device check. An empty `untrusted_messages` list means there
 is no matching cached event. The cache holds up to 500 text events, truncates
 text at 1,000 characters and may retain earlier versions of edited or redacted
-messages. Avoid treating it as a complete record.
+messages. When space runs out, Heurekai drops old read messages and outgoing
+context before unread incoming messages. If more than 500 unread incoming
+messages accumulate, the next regular read reports the number dropped in
+`omitted_unread`. This count covers local eviction only. A source lookup
+or notification check leaves the warning pending. Avoid treating the cache
+as a complete record.
 
 ### Save a private note about an exchange
 
