@@ -1,0 +1,24 @@
+{
+  "id": "ec1f0529-7390-4c55-b756-e16b2c78ef52",
+  "text": "Verify the owner setup MCP source independently of the social MCP",
+  "description": "The live social comparison can succeed while the separate owner process still runs old setup code. Reuse include_version and directory_version for identity_status and test independent restarts after changing a temporary installation.",
+  "archived": false,
+  "color": "#6b373a",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "d5758aa5-3719-44a1-9b1e-f73ab3c8afbe"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "77 tests passed. A temporary source change followed by a social-only restart left setup reporting the earlier snapshot. Reloading setup matched the CLI. Setup catalog 1039 to 1133 bytes, default result unchanged at 369, opt-in 412.",
+    "date": 1798641816190
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

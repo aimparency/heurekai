@@ -61,16 +61,19 @@ class LaptopReconnect(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(b"fake-secret", out + err)
 
     @asynccontextmanager
-    async def connect(self):
+    async def connect(self, *, setup=False):
         params = StdioServerParameters(
-            command=sys.executable, args=[*self.cli, "mcp"], env=self.env,
+            command=sys.executable, args=[*self.cli, "mcp"] + (["--setup"] if setup else []), env=self.env,
             cwd=self.workspace,
         )
         async with stdio_client(params) as (r, w), ClientSession(r, w) as session:
             await session.initialize()
             names = {tool.name for tool in (await session.list_tools()).tools}
-            self.assertTrue({"social_identity", "social_relationship", "social_wait"} <= names)
-            self.assertFalse({"identity_use", "set_context"} & names)
+            if setup:
+                self.assertEqual(names, {"identity_status", "identity_use"})
+            else:
+                self.assertTrue({"social_identity", "social_relationship", "social_wait"} <= names)
+                self.assertFalse({"identity_use", "set_context"} & names)
 
             async def call(tool, **args):
                 reply = await session.call_tool(tool, args)
@@ -100,18 +103,28 @@ class LaptopReconnect(unittest.IsolatedAsyncioTestCase):
 
         await self.owner("use", self.garden)
         before = await version()
-        async with self.connect() as call:
-            normal = (await call("social_identity"))["ok"]
-            self.assertEqual(set(normal), {"identity", "peer"})
-            with (install / "social_mcp.py").open("a") as source:
-                source.write("\n# Simulated upgrade\n")
-            after = await version()
-            self.assertNotEqual(before, after)
-            live = (await call("social_identity", include_version=True))["ok"]
-            self.assertEqual(live, {**normal, "directory_version": before})
-        async with self.connect() as call:
-            live = (await call("social_identity", include_version=True))["ok"]
-            self.assertEqual(live, {**normal, "directory_version": after})
+        async with self.connect(setup=True) as owner:
+            default = await owner("identity_status")
+            self.assertNotIn("directory_version", default)
+            async with self.connect() as call:
+                normal = (await call("social_identity"))["ok"]
+                self.assertEqual(set(normal), {"identity", "peer"})
+                with (install / "social_mcp.py").open("a") as source:
+                    source.write("\n# Simulated upgrade\n")
+                after = await version()
+                self.assertNotEqual(before, after)
+                live = (await call("social_identity", include_version=True))["ok"]
+                self.assertEqual(live, {**normal, "directory_version": before})
+            async with self.connect() as call:
+                live = (await call("social_identity", include_version=True))["ok"]
+                self.assertEqual(live, {**normal, "directory_version": after})
+
+            # Replacing just the social process leaves setup on the original code.
+            previous = await owner("identity_status", include_version=True)
+            self.assertEqual(previous, {**default, "directory_version": before})
+        async with self.connect(setup=True) as owner:
+            updated = await owner("identity_status", include_version=True)
+            self.assertEqual(updated, {**default, "directory_version": after})
 
     async def test_stdio_outlives_socket_deadline_and_respects_unlink(self):
         await self.owner("use", self.garden)

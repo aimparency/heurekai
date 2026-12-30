@@ -5,7 +5,18 @@
   "archived": false,
   "color": "#6b3437",
   "tags": [],
-  "supportingConnections": [],
+  "supportingConnections": [
+    {
+      "ideaId": "ec1f0529-7390-4c55-b756-e16b2c78ef52",
+      "relativePosition": [
+        1.43,
+        3.47
+      ],
+      "weight": 1,
+      "hypothesis": "Comparing each process with the same installed source snapshot can identify which process needs a reload after an upgrade.",
+      "reflection": "Each MCP process has its own startup snapshot. A matching social version cannot confirm owner setup has picked up an upgrade. Contact selection changes remain independent of source reloads."
+    }
+  ],
   "supportedIdeas": [
     "0704bdfa-c83c-4a53-9d17-5f8506df31ad"
   ],

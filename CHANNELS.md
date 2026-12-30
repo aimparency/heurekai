@@ -194,6 +194,11 @@ fingerprints nor Matrix addresses.
 For the same comparison outside Codex, run
 `heurekai version` in the terminal and call `social_identity(include_version=true)`
 in the live session. Compare the terminal output with `ok.directory_version`.
+The owner setup MCP runs separately. To check it, call
+`identity_status(include_version=true)` and compare its top-level
+`directory_version` with the same terminal output. Reloading one process
+can leave the other running older code.
+
 A difference means the files differ from the startup snapshot. Check the
 configured launcher path and reload MCP. Missing or null means the comparison
 is unavailable, including for a standalone socket adapter. An older client
