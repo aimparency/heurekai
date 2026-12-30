@@ -1348,6 +1348,7 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
                 client_pid=opts.client_pid,
                 match_event=event,
                 follow_selection=opts.follow_selection,
+                local_version=directory_version() if opts.probe else None,
             )
         if op == "check":
             require(selected["peer"], "No peer selected")

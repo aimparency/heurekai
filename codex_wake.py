@@ -62,7 +62,7 @@ class Codex:
         )
         await self.socket.send_json({"method": "initialized"})
 
-    async def verify_mcp(self, thread_id, selection):
+    async def verify_mcp(self, thread_id, selection, *, local_version=None):
         # A terminated process can still have a cached tool catalog in Codex.
         catalog = await self.call(
             "mcpServerStatus/list", {"threadId": thread_id, "serverName": "heurekai"}
@@ -73,6 +73,12 @@ class Codex:
         required = {"social_identity", "social_read", "social_wait"}
         if not required.issubset(servers[0]["tools"]):
             raise EndWatch("Incomplete Heurekai tools. Update and reconnect the MCP server")
+        arguments = {}
+        tool = servers[0]["tools"]["social_identity"]
+        if local_version and isinstance(tool, dict):
+            schema = tool.get("inputSchema") or {}
+            if "include_version" in (schema.get("properties") or {}):
+                arguments["include_version"] = True
         try:
             result = await self.call(
                 "mcpServer/tool/call",
@@ -80,16 +86,25 @@ class Codex:
                     "threadId": thread_id,
                     "server": "heurekai",
                     "tool": "social_identity",
-                    "arguments": {},
+                    "arguments": arguments,
                 },
             )
             if result.get("isError"):
                 raise EndWatch()
             pair = json.loads(result["content"][0]["text"])["ok"]
+            if not isinstance(pair, dict):
+                raise EndWatch()
+            live_version = pair.pop("directory_version", None) if arguments else None
         except (EndWatch, ValueError, TypeError, IndexError, KeyError):
             raise EndWatch("Heurekai MCP identity check failed. Reconnect MCP") from None
         if pair != {"identity": selection["identity"], "peer": selection["contact"]}:
             raise EndWatch("MCP selection mismatch. Check heurekai whoami and reconnect MCP")
+
+        if not isinstance(live_version, str) or not live_version:
+            return "comparison unavailable"
+        if live_version == local_version:
+            return "matches local CLI"
+        return "differs from local CLI. Check the launcher path and reload MCP."
 
     async def idle(self, thread_id):
         result = await self.call(
@@ -298,7 +313,7 @@ async def tick(codex, thread_id, pending, marker, validate):
 
 async def watch(
     thread_id, state, selection, discover, action, probe=False, client_pid=None,
-    match_event=None, follow_selection=False,
+    match_event=None, follow_selection=False, local_version=None,
 ):
     thread_id = str(uuid.UUID(thread_id))
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
@@ -346,7 +361,9 @@ async def watch(
             if probe:
                 validate()
                 idle = await codex.idle(thread_id)
-                await codex.verify_mcp(thread_id, selection)
+                comparison = await codex.verify_mcp(
+                    thread_id, selection, local_version=local_version
+                )
                 validate()
                 result = await action(selection["profile"], "check", selection["peer"], "probe")
                 # A contact switch during Matrix sync invalidates this entire report.
@@ -355,6 +372,7 @@ async def watch(
                 print("Thread:", "idle" if idle else "active")
                 print("Idle listener:", listener_status(marker, thread_id))
                 print("MCP identity and approved peer match.")
+                print("Directory MCP source:", comparison)
                 event = result["pending"]
                 print("Unread:", bool(event))
                 if result.get("notifications") == "manual":

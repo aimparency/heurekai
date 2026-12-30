@@ -139,6 +139,38 @@ class Wake(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(EndWatch, "named heurekai"):
             await codex.verify_mcp("target", selected)
 
+    async def test_source_comparison_is_optional_and_keeps_identity_checks(self):
+        import json
+
+        selected = {"identity": "@a:test", "contact": "@b:test"}
+        codex = Codex(AsyncMock())
+        for supported, version, expected in (
+            (False, None, "comparison unavailable"),
+            (True, None, "comparison unavailable"),
+            (True, "local", "matches local CLI"),
+            (True, "different", "differs from local CLI"),
+        ):
+            properties = {"include_version": {"type": "boolean"}} if supported else {}
+            tools = {
+                "social_identity": {"inputSchema": {"properties": properties}},
+                "social_read": {}, "social_wait": {},
+            }
+            catalog = {"data": [{"name": "heurekai", "tools": tools}]}
+            pair = {"identity": "@a:test", "peer": "@b:test"}
+            if supported:
+                pair["directory_version"] = version
+            result = {"content": [{"text": json.dumps({"ok": pair})}]}
+            codex.call = AsyncMock(side_effect=[catalog, result])
+            report = await codex.verify_mcp("target", selected, local_version="local")
+            self.assertIn(expected, report)
+            self.assertEqual(codex.call.await_count, 2)
+            self.assertEqual(codex.call.await_args.args[1]["arguments"],
+                             {"include_version": True} if supported else {})
+            codex.call.side_effect = [catalog, result]
+            with self.assertRaisesRegex(EndWatch, "mismatch"):
+                await codex.verify_mcp("target", {**selected, "contact": "other"},
+                                       local_version="local")
+
     def setup_stop(self):
         from codex_wake import marker_for
 

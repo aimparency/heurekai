@@ -12,7 +12,7 @@
   "committedIn": [],
   "status": {
     "state": "implemented",
-    "comment": "heurekai version and social_identity(include_version=true) compare the three directory MCP source files. A temporary install with a real stdio client detected a changed file while the old process remained connected. The next process matched the new source. Default identity output stayed unchanged. 71 tests passed.",
+    "comment": "The Codex probe compares the live directory MCP startup snapshot with the installed CLI in its existing identity call. Older servers still verify the selected pair. A live probe reported a source difference against the previous process without exposing the pair or hiding unread status. The standalone version command and optional social_identity field remain available. 72 tests passed, including a simulated live upgrade, older catalogs and mismatched contacts.",
     "date": 1798641217329
   },
   "intrinsicValue": 0,

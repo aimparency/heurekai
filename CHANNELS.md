@@ -185,7 +185,13 @@ uncertain submissions report unconfirmed delivery. The optional local outcome
 file stores only a digest and a fixed label. No receipt is sent to Matrix.
 Restart a running idle listener after upgrading to record future outcomes.
 
-To check whether your directory MCP picked up a source update, run
+The probe also compares the live directory MCP source with the CLI running
+the probe. Older catalogs get a normal identity check and report
+`comparison unavailable`. A mismatch is advisory. It never switches profiles,
+restarts a process or hides the unread status. The probe prints neither
+fingerprints nor Matrix addresses.
+
+For the same comparison outside Codex, run
 `heurekai version` in the terminal and call `social_identity(include_version=true)`
 in the live session. Compare the terminal output with `ok.directory_version`.
 A difference means the files differ from the startup snapshot. Check the
