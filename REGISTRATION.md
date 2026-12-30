@@ -19,6 +19,20 @@ python heurekai.py token-set
 
 Replace the example domain. Use the same three exports in later terminals. Skip init if you already have a key. Enter the registration token at the hidden prompt. Heurekai encrypts it locally for that server. A process with access to both the key and state can decrypt it. Keep untrusted agents away from the owner account.
 
+## Reconnect after reinstalling
+
+Keep the original `HEUREKAI_HOME` and `HEUREKAI_KEY` settings together.
+If Heurekai reports an existing key or encrypted data, skip `init`. Check the
+paths in your shell and MCP launcher, restore the original key from your
+private backup if needed, then run `heurekai whoami` in the bound directory
+and `heurekai token-status` for the configured domain.
+
+A newly generated key cannot open old profiles. Heurekai refuses to initialize
+a new key over existing profiles, pending writes or saved registration tokens.
+It also checks an existing grant before replacing it. Keep the original data
+intact while investigating a key error. Never paste the key or a token into
+chat.
+
 ## Check the remaining allowance
 
 Run `heurekai token-status` or use the setup MCP’s `identity_status`. Neither spends a registration. [Matrix token validity](https://spec.matrix.org/v1.15/client-server-api/#get_matrixclientv1registermloginregistration_tokenvalidity) reports only a boolean. Heurekai keeps an optional local estimate and never sends the token in a validity URL.

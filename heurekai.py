@@ -17,7 +17,7 @@ from pathlib import Path
 
 import aiohttp
 import nio
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 
 os.umask(0o077)
 logging.disable(logging.CRITICAL)
@@ -38,10 +38,44 @@ def directory(name):
     return ROOT / name
 
 
+KEY_RECOVERY = (
+    "Check HEUREKAI_HOME and HEUREKAI_KEY. For existing data, restore the original "
+    "key or its backup before continuing."
+)
+
+
+def initialize_key():
+    require(not KEY.exists() and not KEY.is_symlink(),
+            "Key already exists. Skip init. " + KEY_RECOVERY)
+    if ROOT.exists():
+        for entry in ROOT.iterdir():
+            if entry.name.startswith(".registration-") or (
+                entry.is_dir() and ((entry / "profile").exists() or (entry / "pending").exists())
+            ):
+                raise ValueError("Existing Heurekai data found. Refusing to create a new key. " + KEY_RECOVERY)
+    KEY.parent.mkdir(parents=True, exist_ok=True)
+    with KEY.open("xb") as file:
+        file.write(Fernet.generate_key())
+
+
+def profile_cipher():
+    try:
+        return Fernet(KEY.read_bytes())
+    except (OSError, ValueError):
+        raise ValueError("Missing or invalid key. " + KEY_RECOVERY) from None
+
+
+def decrypt_record(cipher, raw):
+    try:
+        return json.loads(cipher.decrypt(raw))
+    except (InvalidToken, ValueError):
+        raise ValueError("Cannot open encrypted record. " + KEY_RECOVERY) from None
+
+
 def save(name, data):
     path = directory(name)
     path.mkdir(parents=True, exist_ok=True)
-    raw = Fernet(KEY.read_bytes()).encrypt(json.dumps(data).encode())
+    raw = profile_cipher().encrypt(json.dumps(data).encode())
     with (path / "pending").open("wb") as file:
         file.write(raw)
         file.flush()
@@ -50,9 +84,7 @@ def save(name, data):
 
 
 def load(name):
-    return json.loads(
-        Fernet(KEY.read_bytes()).decrypt((directory(name) / "profile").read_bytes())
-    )
+    return decrypt_record(profile_cipher(), (directory(name) / "profile").read_bytes())
 
 
 def grant_path():
@@ -76,7 +108,11 @@ def set_grant(token, remaining=None):
 
 def save_grant(token, remaining, basis):
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
-    raw = Fernet(KEY.read_bytes()).encrypt(json.dumps([DOMAIN, token, remaining, basis]).encode())
+    cipher = profile_cipher()
+    if grant_path().exists():
+        # Verify the old record using the very key that will seal its replacement.
+        read_grant(cipher)
+    raw = cipher.encrypt(json.dumps([DOMAIN, token, remaining, basis]).encode())
     with tempfile.NamedTemporaryFile(dir=ROOT, delete=False) as tmp:
         tmp.write(raw)
     os.replace(tmp.name, grant_path())
@@ -87,9 +123,11 @@ def grant_info():
         grant_path().is_file(),
         "Ask your homeserver admin for a registration token and run token-set.",
     )
-    domain, token, *balance = json.loads(
-        Fernet(KEY.read_bytes()).decrypt(grant_path().read_bytes())
-    )
+    return read_grant(profile_cipher())
+
+
+def read_grant(cipher):
+    domain, token, *balance = decrypt_record(cipher, grant_path().read_bytes())
     require(domain == DOMAIN, "Registration token belongs to another homeserver")
     # Older encrypted records contain only the token or a bare estimate.
     return token, balance[0] if balance else None, balance[1] if len(balance) > 1 else None
@@ -155,7 +193,7 @@ async def register(name, token, binding):
     require(
         not path.exists(), "Existing or pending identity. Do not retry automatically."
     )
-    require(KEY.is_file(), "Run init before registration")
+    profile_cipher()  # Validate the configured key before contacting Matrix.
     if token is None:
         token = sys.stdin.readline().strip()
     require(token, "Missing registration token")
@@ -1374,8 +1412,8 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
             print("Peer", selected["contact"])
         return
     if op == "init":
-        KEY.parent.mkdir(parents=True, exist_ok=True)
-        KEY.open("xb").write(Fernet.generate_key())
+        require(not rest, "Usage: heurekai init")
+        initialize_key()
     elif op == "token-status":
         print(json.dumps(token_status(), indent=2))
     elif op == "token-request":
