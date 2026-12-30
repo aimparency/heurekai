@@ -189,6 +189,16 @@
       "weight": 1,
       "hypothesis": "An explicit deadline around full-state sync prevents indefinite profile lock contention and allows a user to resume an interrupted connection safely.",
       "reflection": "Full-state sync disables matrix-nio’s usual HTTP timeout. A per-sync ceiling protects the shared profile from indefinite stalls. Other network steps have their own deadlines. The historical stall’s cause remains uncertain."
+    },
+    {
+      "ideaId": "df9deaef-43e3-4bc5-ac96-fd7deea87b9e",
+      "relativePosition": [
+        3.66,
+        -0.82
+      ],
+      "weight": 1,
+      "hypothesis": "Bounded local lock acquisition resolves ordinary concurrent use without repeating a Matrix request or silently changing recipients.",
+      "reflection": "Short lock contention can look like lost contact approval. Wait only before starting an operation, never repeat a send."
     }
   ],
   "supportedIdeas": [],

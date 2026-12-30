@@ -228,10 +228,40 @@ def check(response):
     return response
 
 
-@asynccontextmanager
-async def client(name, peer=None):
-    with (directory(name) / "lock").open("a") as lock:
+PROFILE_WAIT = 3.0
+PROFILE_BUSY = "Profile busy. Operation not started. Try again shortly."
+
+
+class ProfileBusy(ValueError):
+    """Raised only before the profile lock has been acquired."""
+
+
+def claim_profile(lock):
+    try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise ProfileBusy(PROFILE_BUSY) from None
+
+
+async def wait_for_profile(acquire):
+    deadline = time.monotonic() + PROFILE_WAIT
+    while True:
+        try:
+            return acquire()
+        except ProfileBusy:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            await asyncio.sleep(min(0.05, remaining))
+
+
+@asynccontextmanager
+async def client(name, peer=None, *, background=False):
+    with (directory(name) / "lock").open("a") as lock:
+        if background:
+            claim_profile(lock)
+        else:
+            await wait_for_profile(lambda: claim_profile(lock))
         d = load(name)
         if peer is not None:
             require(
@@ -590,7 +620,7 @@ def update_note(data, contact, event_id, kind, note):
 
 def local(name, op, peer, text):
     with (directory(name) / "lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        claim_profile(lock)
         d = load(name)
         if op == "queue":
             return d["flags"]
@@ -677,11 +707,27 @@ def read_page(history, contact):
 
 async def action(name, op, peer="", text="", *, validate=None):
     if op not in ("read", "recall", "send", "check"):
-        return local(name, op, peer, text)
+        def perform_local():
+            if validate:
+                validate()
+            return local(name, op, peer, text)
+
+        return await wait_for_profile(perform_local)
     if op == "check" and text == "automatic":
         if load(name)["contacts"][peer].get("notifications", "auto") != "auto":
             return {"pending": None}
-    async with client(name, peer) as (c, d):
+        try:
+            return await matrix_action(name, op, peer, text, validate, background=True)
+        except ProfileBusy:
+            return {"pending": None}
+    return await matrix_action(name, op, peer, text, validate)
+
+
+async def matrix_action(name, op, peer, text, validate, *, background=False):
+    options = {"background": True} if background else {}
+    async with client(name, peer, **options) as (c, d):
+        if validate:
+            validate()
         x = d["contacts"][peer]
         rid = x["room"]
         require(x["status"] == "connected", "Conversation unavailable")
@@ -754,6 +800,8 @@ def social_gateway(name, peer, validate=None, *, gate=None):
                         "peer": load(name)["contacts"][peer]["user"],
                     }
                 return {"ok": result}
+        except ProfileBusy:
+            return {"error": PROFILE_BUSY}
         except Exception as e:
             return {
                 "error": str(e)

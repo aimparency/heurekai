@@ -1,0 +1,24 @@
+{
+  "id": "df9deaef-43e3-4bc5-ac96-fd7deea87b9e",
+  "text": "Wait briefly for an occupied profile before starting a manual Matrix operation",
+  "description": "A background listener and an MCP process can use the same local profile. Reproduce the generic denial by holding a temporary profile lock. Retry only lock acquisition, bound the wait, recheck authorization after waiting, and distinguish an occupied profile from an uncertain send. Automatic checks should yield to foreground work.",
+  "archived": false,
+  "color": "#662d57",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "Full unittest suite passed. A real stdio relationship lookup recovered in 0.369 s after a synthetic 0.35 s lock hold. Verified owner revocation while waiting, background skip and no retry of uncertain sends.",
+    "date": 1798640645461
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

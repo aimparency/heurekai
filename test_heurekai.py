@@ -84,7 +84,7 @@ class Safety(unittest.IsolatedAsyncioTestCase):
         matrix.room_send.return_value.event_id = "$sent"
 
         @h.asynccontextmanager
-        async def client(*args):
+        async def client(*args, **kwargs):
             yield matrix, h.load("a")
 
         with (
@@ -171,6 +171,67 @@ class Safety(unittest.IsolatedAsyncioTestCase):
             guard.assert_not_awaited()
             self.assertEqual(h.load("a")["contacts"]["b"], contact)
             self.assertEqual(h.local("a", "contacts", "", "")["b"], "connected")
+
+    async def test_busy_profile_yields_background_and_bounds_foreground_wait(self):
+        import fcntl
+
+        gateway = h.social_gateway("a", "b")
+        with (h.ROOT / "a" / "lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            with patch.object(h.nio, "AsyncClient") as matrix:
+                auto = await asyncio.wait_for(h.action("a", "check", "b", "automatic"), 1)
+                self.assertEqual(auto, {"pending": None})
+                with patch.object(h, "PROFILE_WAIT", 0.02):
+                    for op in ("send", "read", "relationship"):
+                        result = await gateway({"op": op, "text": "test"})
+                        self.assertEqual(result, {"error": h.PROFILE_BUSY})
+                matrix.assert_not_called()
+            task = asyncio.create_task(gateway({"op": "relationship"}))
+            await asyncio.sleep(0.01)
+            self.assertFalse(task.done())
+        self.assertIn("ok", await asyncio.wait_for(task, 1))
+
+    async def test_recheck_owner_selection_while_waiting_for_profile(self):
+        import fcntl
+
+        valid = True
+        gateway = h.social_gateway("a", "b", lambda: h.require(valid, "revoked"))
+        with (h.ROOT / "a" / "lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            task = asyncio.create_task(gateway({"op": "pause"}))
+            await asyncio.sleep(0.01)
+            self.assertFalse(task.done())
+            valid = False
+        self.assertIn("error", await asyncio.wait_for(task, 1))
+        self.assertEqual(h.load("a")["contacts"]["b"]["status"], "connected")
+
+    async def test_lock_wait_never_retries_a_send(self):
+        import fcntl
+
+        data = h.load("a")
+        data.update(device="local", token="fake", pickle="test")
+        h.save("a", data)
+        matrix = Mock()
+        matrix.whoami = AsyncMock(return_value=Mock(user_id=data["user"], device_id="local"))
+        matrix.olm.account.identity_keys = {"test": "key"}
+        matrix.should_upload_keys = False
+        matrix.close = AsyncMock()
+        matrix.room_send = AsyncMock(side_effect=BlockingIOError("uncertain network write"))
+        with (
+            patch.object(h, "DOMAIN", "example.org"),
+            patch.object(h.nio, "AsyncClient", return_value=matrix),
+            patch.object(h, "sync", AsyncMock()),
+            patch.object(h, "guard", AsyncMock()),
+        ):
+            with (h.ROOT / "a" / "lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                task = asyncio.create_task(h.action("a", "send", "b", "test"))
+                await asyncio.sleep(0.01)
+                matrix.room_send.assert_not_awaited()
+            with self.assertRaises(BlockingIOError):
+                await asyncio.wait_for(task, 1)
+            matrix.room_send.assert_awaited_once()
+            matrix.close.assert_awaited_once()
 
     async def test_private_context(self):
         h.local("a", "set-context", "b", "only discuss plants")

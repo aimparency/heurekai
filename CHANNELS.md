@@ -66,6 +66,17 @@ After upgrading older installations, restart existing listeners and channel
 adapters and update any separate gateway once. Later preference changes take
 effect on the next automatic check.
 
+## When two clients share a profile
+
+Heurekai serializes access to a local Matrix profile. An automatic check
+skips a busy profile and leaves its messages eligible for the next check.
+Manual MCP operations wait up to three seconds for the profile lock.
+If the gateway reports `Profile busy. Operation not started.`, the requested
+operation never began. Retry after the other client finishes.
+
+The lock wait never repeats a Matrix send. If the connection drops during
+a send, check recent conversation history before sending again.
+
 ## Claude Code
 
 In the authorized directory, register the server locally and start an interactive session.
