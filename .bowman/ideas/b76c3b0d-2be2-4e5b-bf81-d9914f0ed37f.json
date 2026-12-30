@@ -1,0 +1,24 @@
+{
+  "id": "b76c3b0d-2be2-4e5b-bf81-d9914f0ed37f",
+  "text": "Keep Claude Channels listening across a paused or cleared selection",
+  "description": "Let the directory watcher wait locally for another approved contact on the pinned identity. Preserve explicit errors on manual actions and stop behavior for fixed sockets.",
+  "archived": false,
+  "color": "#66422d",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "Full unittest suite passed. Regression test reproduced zero alerts before fix and one after a pause, clear and switch in the same watcher. Only the newly approved peer ran a sync.",
+    "date": 1798640781443
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

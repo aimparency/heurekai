@@ -199,6 +199,16 @@
       "weight": 1,
       "hypothesis": "Bounded local lock acquisition resolves ordinary concurrent use without repeating a Matrix request or silently changing recipients.",
       "reflection": "Short lock contention can look like lost contact approval. Wait only before starting an operation, never repeat a send."
+    },
+    {
+      "ideaId": "b76c3b0d-2be2-4e5b-bf81-d9914f0ed37f",
+      "relativePosition": [
+        -1.07,
+        -3.6
+      ],
+      "weight": 1,
+      "hypothesis": "A paused contact should not disable alerts for the next approved contact in the same MCP session.",
+      "reflection": "Pausing one relationship should leave the directory able to notice another approved conversation. Manual checks still report the paused state."
     }
   ],
   "supportedIdeas": [],

@@ -1086,7 +1086,10 @@ def directory_session(directory):
             info = selection()
             if op == "identity":
                 return {"ok": {"identity": info["identity"], "peer": info["contact"]}}
+            automatic = op == "check" and text == "automatic"
             if not info["peer"]:
+                if automatic:
+                    return {"ok": {"pending": None}}
                 return {"error": "Select an approved conversation with heurekai use NAME PEER."}
             if peer is not None and peer != info["contact"]:
                 return {"error": "Peer mismatch. Check social_identity."}
@@ -1097,7 +1100,11 @@ def directory_session(directory):
                 require(selection() == info, "Directory selection changed")
 
             request = social_gateway(info["profile"], info["peer"], validate, gate=gate)
-            return await request({"op": op, "text": text})
+            response = await request({"op": op, "text": text})
+            # A paused contact must not terminate the directory's Channels watcher.
+            if automatic and response.get("error") == "Conversation unavailable":
+                return {"ok": {"pending": None}}
+            return response
         except (OSError, ValueError, KeyError):
             return {"error": "Directory unavailable or identity changed. Check heurekai whoami."}
 

@@ -320,6 +320,54 @@ class Safety(unittest.IsolatedAsyncioTestCase):
                 await h.action("a", "send", "b", "blocked")
             self.assertEqual(matrix.room_send.await_count, 7)
 
+    async def test_channel_survives_pause_clear_and_reselection(self):
+        import social_mcp as social
+
+        directory = Mock()
+        initial = {"profile": "a", "identity": "@a:example.org", "contact": "@b:example.org",
+                   "peer": "b", "room": "!test"}
+        directory.discover.return_value = initial
+        call = h.directory_session(directory)
+        await call("pause")
+        self.assertEqual(await call("check"), {"error": "Conversation unavailable"})
+        other = {**initial, "peer": "c", "contact": "@c:example.org", "room": "!other"}
+        data = h.load("a")
+        data["contacts"]["c"] = {"user": other["contact"], "room": "!other", "status": "connected"}
+        data["history"] = {"!other": {"$new": {"sender": other["contact"]}}}
+        h.save("a", data)
+
+        @h.asynccontextmanager
+        async def fake(name, peer, **kwargs):
+            self.assertEqual(peer, "c")
+            yield None, h.load(name)
+
+        writer = AsyncMock()
+        async def poll(op, text):
+            self.assertEqual((op, text), ("check", "automatic"))
+            if directory.discover.return_value == initial:
+                result = await call(op, text)
+                directory.discover.return_value = {**initial, "peer": None, "contact": None, "room": None}
+                return result
+            if not directory.discover.return_value["peer"]:
+                result = await call(op, text)
+                directory.discover.return_value = other
+                return result
+            if writer.send.await_count:
+                return {"error": "Directory binding unavailable. Reconnect."}
+            with patch.object(h, "client", fake):
+                return await call(op, text)
+
+        with (
+            patch.object(social, "call", poll),
+            patch.object(h, "sync", AsyncMock()) as sync,
+            patch.object(h, "guard", AsyncMock()),
+        ):
+            await asyncio.wait_for(social.watch(writer, 0), 1)
+        writer.send.assert_awaited_once()
+        sync.assert_awaited_once()
+        self.assertEqual(h.load("a")["contacts"]["b"]["status"], "paused")
+        self.assertIn("error", await call("send", "unaddressed"))
+
     async def test_directory_switch_during_sync_blocks_stale_send(self):
         directory = Mock()
         initial = {"profile": "a", "identity": "@a:test", "contact": "@b:test",

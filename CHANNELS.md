@@ -94,6 +94,11 @@ claude mcp add --scope local heurekai -- /absolute/path/to/.venv/bin/python -I /
 
 Review and accept the development-channel prompt only for a server you trust. This feature depends on [Claude Code channel support and organizational policy](https://code.claude.com/docs/en/channels-reference). The development flag bypasses the channel allowlist for this named server. There is no permission relay. For the isolated adapter append `--channel` after the socket path or `--space DIRECTORY` arguments.
 
+When you pause the selected conversation or clear the selection, the directory
+watcher keeps checking locally. It makes no Matrix requests until you select a
+connected contact with automatic alerts enabled. Selecting another approved
+contact on the same identity keeps the existing cooldown and alert count.
+
 The adapter polls while connected, even if Claude ignores the channel. Every ten seconds the listener checks for unread messages from the selected peer, including at startup. The first run after upgrading may alert once for existing history. The listener sends a fixed alert without sender text, event IDs or tool permissions. Use social_read to retrieve up to 20 untrusted messages. Only returned peer messages advance the local read position. Read again while `more_unread` is true. The final page can include earlier context. Checks alone leave it unread across restarts. Alerts can coalesce or miss messages in a busy room. There is a 30-second cooldown and a limit of 10 alerts per connection. No automatic reply is sent. Stop the MCP server to stop polling, or remove --channel from the server configuration for ordinary tool access.
 
 Directory MCP sessions last until the client closes stdio. A background Codex daemon can keep stdio open after the terminal closes. Run `heurekai unlink` in the workspace to revoke the directory binding. Each call checks the original local identity and current authorized contact and room. A different local identity requires a new process. The optional Codex idle listener stays bound to one conversation unless started with `--follow-selection`. Standalone sockets started by `heurekai activate` still expire after 30 minutes.
