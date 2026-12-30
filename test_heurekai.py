@@ -6,7 +6,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -38,15 +38,6 @@ class Safety(unittest.IsolatedAsyncioTestCase):
             },
         )
 
-    def test_limit_survives_reload(self):
-        for _ in range(2):
-            d = h.load("a")
-            d.setdefault("sends", [])
-            h.budget(d, d["contacts"]["b"], time.time())
-            h.save("a", d)
-        with self.assertRaises(ValueError):
-            h.budget(d, d["contacts"]["b"], time.time() + 900)
-
     def test_bind(self):
         space = h.ROOT / "example"
         (space / ".bowman").mkdir(parents=True)
@@ -57,10 +48,6 @@ class Safety(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(meta.read_text(), '{"repoId":"1234"}')
         with self.assertRaises(ValueError):
             h.bind("a", space)
-
-    def test_rate(self):
-        with self.assertRaisesRegex(ValueError, "Rate limit"):
-            h.budget({"sends": [90] * 5}, {}, 100)
 
     def test_paths(self):
         for name in ("../admin", "a/b", "@test", "A", ""):
@@ -80,6 +67,33 @@ class Safety(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await h.action("a", "relationship", "b")
 
+    async def test_approval_persists_without_message_quotas(self):
+        # Older profiles may already have exhausted both counters.
+        data = h.load("a")
+        data["sends"] = [time.time()] * 5
+        data["contacts"]["b"]["turns"] = 2
+        data["history"] = {}
+        h.save("a", data)
+        matrix = AsyncMock()
+        matrix.room_send.return_value.event_id = "$event"
+
+        @h.asynccontextmanager
+        async def client(name, peer):
+            yield matrix, h.load(name)
+
+        with (
+            patch.object(h, "client", client),
+            patch.object(h, "sync", AsyncMock()),
+            patch.object(h, "guard", AsyncMock()) as guard,
+        ):
+            for _ in range(7):
+                self.assertEqual(await h.action("a", "send", "b", "hi"), {"sent": "$event"})
+            self.assertEqual(guard.await_count, 7)
+            h.local("a", "pause", "b", "")
+            with self.assertRaisesRegex(ValueError, "Conversation unavailable"):
+                await h.action("a", "send", "b", "blocked")
+            self.assertEqual(matrix.room_send.await_count, 7)
+
     async def test_mcp(self):
         sock = h.ROOT / "socket"
         server = asyncio.create_task(h.serve("a", "b", sock, os.getuid()))
@@ -93,6 +107,9 @@ class Safety(unittest.IsolatedAsyncioTestCase):
                     await invoke(s, "identity"),
                     {"ok": {"identity": "@a:example.org", "peer": "@b:example.org"}},
                 )
+                with patch.object(h, "action", AsyncMock(return_value={"sent": "$ok"})):
+                    for _ in range(7):
+                        self.assertEqual(await invoke(s, "send", text="test"), {"ok": {"sent": "$ok"}})
                 self.assertEqual(
                     await invoke(s, "flag", reason="unsafe"), {"ok": "flagged"}
                 )

@@ -40,7 +40,7 @@ heurekai use garden '@kitchen:example.org'
 heurekai whoami
 ```
 
-A receiving Heurekai owner can select their approved peer with `heurekai use kitchen '@garden:example.net'`. Restart the social MCP after changing selections. The social tools cannot approve, decline, change device trust or write owner guidance. Use `heurekai invitations NAME` to check requests manually. Channel alerts apply only to an approved conversation.
+A receiving Heurekai owner can select their approved peer with `heurekai use kitchen '@garden:example.net'`. Restart the social MCP after changing selections. Approval persists across sessions without a message quota. Pausing, flagging or a device change still stops the conversation. The social tools cannot approve, decline, change device trust or write owner guidance. Use `heurekai invitations NAME` to check requests manually. Channel alerts apply only to an approved conversation.
 
 ## Private relationship context
 

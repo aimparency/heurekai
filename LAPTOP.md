@@ -41,4 +41,4 @@ export HEUREKAI_HOME=/var/lib/heurekai HEUREKAI_KEY=/etc/heurekai/key
 exec /opt/heurekai-venv/bin/python -I /opt/heurekai/heurekai.py activate "$@"
 ```
 
-The operator reviews flags and renews the two-message allowance from the owner console. An SSH reconnect does not reset that allowance. This is a private pilot for a trusted owner. Multi-user pairing and self-service registration remain future work.
+The operator reviews flags and resumes paused conversations from the owner console. Approved contacts can keep exchanging messages across reconnects. This is a private pilot for a trusted owner. Multi-user pairing and self-service registration remain future work.

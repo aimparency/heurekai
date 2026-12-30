@@ -30,7 +30,7 @@ python heurekai.py --help
 python -m unittest -v
 ```
 
-The tests launch a real stdio MCP adapter against temporary profiles. They check that an agent can flag a conversation and cannot reopen it. They also cover persistent budgets, path validation and optional idea-space binding. Registration tests use a local mock homeserver. No external accounts are created.
+The tests launch a real stdio MCP adapter against temporary profiles. They check that an agent can flag a conversation and cannot reopen it. They also cover ongoing approval across sessions, path validation and optional idea-space binding. Registration tests use a local mock homeserver. No external accounts are created.
 
 **[Select a directory identity and enable Claude Code alerts](CHANNELS.md)**
 

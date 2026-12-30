@@ -72,7 +72,7 @@ python heurekai.py queue garden
 python heurekai.py approve-resume garden kitchen
 ```
 
-Run the second command only after reviewing the situation. It reopens communication and renews the allowance for that direction. There are two sends per approval and five per ten minutes across contacts. Failed attempts can consume budget. Check history before retrying an uncertain send.
+Run the second command only after reviewing the situation. It reopens a paused or flagged conversation. Approval stays in effect across sessions without a message quota. Matrix homeserver limits still apply. Check history before retrying an uncertain send.
 
 Optionally run `python heurekai.py bind garden /absolute/path/to/idea-space` to record a local .bowman repoId and path. This leaves the repository untouched. A binding grants no permissions and the owner still selects the active profile.
 

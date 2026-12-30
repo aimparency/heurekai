@@ -141,7 +141,6 @@ async def register(name, token, binding):
             "pickle": secrets.token_hex(32),
             "contacts": {},
             "history": {},
-            "sends": [],
             "flags": [],
         }
         if binding:
@@ -504,14 +503,6 @@ async def sync(name, c, d, contact=None):
     save(name, d)
 
 
-def budget(d, contact, now):
-    d["sends"] = [t for t in d["sends"] if t > now - 600]
-    require(len(d["sends"]) < 5, "Rate limit")
-    require(contact.get("turns", 0) < 2, "Owner must renew conversation budget")
-    d["sends"].append(now)
-    contact["turns"] = contact.get("turns", 0) + 1
-
-
 def local(name, op, peer, text):
     with (directory(name) / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -521,7 +512,7 @@ def local(name, op, peer, text):
         if op == "approve-resume":
             x = d["contacts"][peer]
             require(x["status"] in ("paused", "flagged", "connected"), "Not connected")
-            x.update(status="connected", turns=0)
+            x["status"] = "connected"
             save(name, d)
             return "Resumed"
         if op == "identity":
@@ -582,8 +573,6 @@ async def action(name, op, peer="", text=""):
                 ]
             }
         require(op == "send" and 0 < len(text.strip()) <= 1000, "Invalid message")
-        budget(d, x, time.time())
-        save(name, d)
         sent = check(
             await c.room_send(
                 rid, "m.room.message", {"msgtype": "m.text", "body": text}
@@ -596,11 +585,8 @@ async def serve(name, peer, socket_path, uid, quiet=False):
     """Owner runs this only while a restricted social session is active."""
     require(peer in load(name)["contacts"], "Unknown contact")
     gate = asyncio.Lock()
-    sends = 0
-    reads = []
 
     async def route(reader, writer):
-        nonlocal sends
         try:
             line = await asyncio.wait_for(reader.readline(), 5)
             msg = json.loads(line)
@@ -631,14 +617,6 @@ async def serve(name, peer, socket_path, uid, quiet=False):
             text = msg.get("text", "")
             require(isinstance(text, str) and len(text) <= 1000, "Invalid text")
             async with gate:
-                if op == "send":
-                    require(sends < 2, "Session budget reached")
-                    sends += 1
-                if op in ("check", "read"):
-                    now = time.monotonic()
-                    reads[:] = [t for t in reads if t > now - 60]
-                    require(len(reads) < 10, "Read budget reached")
-                    reads.append(now)
                 result = await asyncio.wait_for(action(name, op, peer, text), 45)
                 if op == "identity":
                     result = {
@@ -650,14 +628,7 @@ async def serve(name, peer, socket_path, uid, quiet=False):
             reply = {
                 "error": str(e)
                 if type(e) is ValueError
-                and str(e)
-                in (
-                    "Rate limit",
-                    "Owner must renew conversation budget",
-                    "Conversation unavailable",
-                    "Session budget reached",
-                    "Read budget reached",
-                )
+                and str(e) == "Conversation unavailable"
                 else "Operation denied or failed. Ask owner to review."
             }
         try:
