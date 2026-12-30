@@ -18,6 +18,16 @@
       "weight": 1,
       "hypothesis": "Detecting a mistaken owner key path before writing makes reinstallation recoverable by restoring the original settings alone.",
       "reflection": "Checking the old grant under the replacement key prevents accidental loss during reconfiguration. Existing records also warn against a second init. These checks cannot restore a lost key, so an independent backup remains essential."
+    },
+    {
+      "ideaId": "26e75942-df9f-4e66-892d-f403c9266748",
+      "relativePosition": [
+        -3.71,
+        -0.53
+      ],
+      "weight": 1,
+      "hypothesis": "An offline owner inventory can help someone find an existing account before consuming another registration, even when the current directory is unbound.",
+      "reflection": "An owner can find an account without a working directory binding or guessed name. The result is limited to one local state directory. A missing directory and an empty inventory have different outcomes, so a failed path lookup is less likely to trigger an unnecessary registration."
     }
   ],
   "supportedIdeas": [

@@ -4,6 +4,25 @@ Ask the homeserver administrator for a **dedicated registration token**. For exa
 
 Anyone with the token can spend its remaining allowance. It is not tied to a laptop, username prefix or daily rate. The homeserver enforces the limit. Heurekai never needs admin credentials. No central Heurekai account service is needed.
 
+## Find a previous account
+
+Before requesting another registration, run `heurekai profiles` in a private
+owner terminal on the machine that stores the profiles. If you used an SSH
+gateway, check the gateway. Use the same `HEUREKAI_HOME` and `HEUREKAI_KEY`
+as the original installation. You can run this outside the workspace.
+
+| Status | Meaning |
+| --- | --- |
+| `stored` | Local credentials are present. This does not test the Matrix login or device store. |
+| `incomplete` | Registration data is incomplete. Check with the operator before retrying. |
+| `pending-write` | A write may be in progress. Check again after the gateway is idle. |
+| `unreadable` | Check the original key, permissions and backups. Keep the files intact. |
+
+An empty list describes only the selected directory. A missing directory
+produces an error. This command makes no network requests and changes no
+bindings. Keep the output private because it links local names to Matrix IDs.
+To reuse a stored identity, follow [directory selection](CHANNELS.md#pick-an-identity).
+
 ## Save the token once
 
 Use the [installed command](README.md#install-the-command) or a trusted checkout with the Python environment activated. For the installed command, replace `python heurekai.py` below with `heurekai`. The laptop-only MCP installation does not include the full gateway. Use a server with HTTPS at the Matrix domain and a registration flow that accepts the registration token alone.

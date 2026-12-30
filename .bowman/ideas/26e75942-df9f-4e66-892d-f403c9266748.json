@@ -1,0 +1,24 @@
+{
+  "id": "26e75942-df9f-4e66-892d-f403c9266748",
+  "text": "Find existing local Matrix profiles before registering another identity",
+  "description": "When an owner has lost the launcher or forgotten the local profile name, show a read-only inventory of this gateway from a trusted owner terminal. Separate stored account records from interrupted and unreadable entries. No remote login, device claim, account creation, message content, contact list, secret values or MCP discovery. Missing state is distinct from an empty directory.",
+  "archived": false,
+  "color": "#456a34",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "4e902c8e-0a6f-4829-bd44-1f967979dd79"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "The profiles command lists names, Matrix IDs and local record status in an owner terminal. Tested stored, incomplete, pending, missing, corrupted and linked records, byte preservation, no network traffic and social gateway denial. 77 tests passed. No live login or device verification is implied.",
+    "date": 1798641736523
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

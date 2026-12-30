@@ -33,8 +33,11 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
+PROFILE_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+
+
 def directory(name):
-    require(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", name), "Invalid space")
+    require(PROFILE_NAME.fullmatch(name), "Invalid space")
     return ROOT / name
 
 
@@ -85,6 +88,35 @@ def save(name, data):
 
 def load(name):
     return decrypt_record(profile_cipher(), (directory(name) / "profile").read_bytes())
+
+
+def profile_inventory():
+    """Offline owner view. Reading local metadata cannot verify a Matrix login."""
+    require(ROOT.is_dir(), "Profile directory unavailable. Check HEUREKAI_HOME.")
+    rows = []
+    for path in sorted(ROOT.iterdir()):
+        if not PROFILE_NAME.fullmatch(path.name) or path.is_symlink() or not path.is_dir():
+            continue
+        record = path / "profile"
+        if (path / "pending").exists():
+            rows.append({"name": path.name, "status": "pending-write"})
+            continue
+        if not record.exists() and not record.is_symlink():
+            continue
+        try:
+            require(not record.is_symlink() and record.is_file(), "Invalid record")
+            data = load(path.name)
+            require(isinstance(data, dict), "Invalid profile")
+            user = data.get("user")
+            require(isinstance(user, str) and re.fullmatch(r"@[^:\s]+:\S+", user),
+                    "Invalid Matrix ID")
+        except (ValueError, OSError):
+            rows.append({"name": path.name, "status": "unreadable"})
+            continue
+        stored = all(data.get(field) for field in ("token", "device", "pickle"))
+        rows.append({"name": path.name, "identity": user,
+                     "status": "stored" if stored else "incomplete"})
+    return rows
 
 
 def grant_path():
@@ -1254,6 +1286,7 @@ async def main(args):
         print("""Heurekai | owner console
   version                        show the local directory MCP source fingerprint
   init
+  profiles                      list local accounts offline in the owner terminal
   use NAME [PEER]                authorize this directory and optional contact
   codex-wake THREAD [--probe [--match-event] | --follow-selection] [--client-pid PID]
   codex-stop [--during-continuations]   check for a Codex Stop notification on stdin
@@ -1288,6 +1321,14 @@ async def main(args):
 Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""")
         return
     op, *rest = args
+    if op == "profiles":
+        require(not rest, "Usage: heurekai profiles")
+        try:
+            rows = profile_inventory()
+        except OSError:
+            raise ValueError("Cannot list profiles. Check HEUREKAI_HOME permissions.") from None
+        print(json.dumps(rows, indent=2))
+        return
     if op in ("version", "--version"):
         require(not rest, "Usage: heurekai version")
         version = directory_version()
