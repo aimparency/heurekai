@@ -128,7 +128,7 @@
       ],
       "weight": 1,
       "hypothesis": "Refreshing the owner binding on every call removes pairing restarts without routing old messages to new recipients.",
-      "reflection": "Rechecking selection within a fixed local identity makes first pairing live. Explicit peer checks after switching avoid silently retargeting drafts. A new identity still requires a new process."
+      "reflection": "Rechecking selection within a fixed local identity makes first pairing live. Explicit peer checks after switching avoid silently retargeting drafts. A new identity still requires a new process. Two concurrent stdio clients launched from different real workspaces each matched their own CLI identity and peer. Both rejected a relationship lookup for the other workspace’s peer and kept their selection. This checks isolation at startup. The live switch itself remains covered by the temporary-profile test."
     },
     {
       "ideaId": "02fca43a-999e-4290-9ba6-daa926ef8746",
