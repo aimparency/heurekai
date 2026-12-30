@@ -100,6 +100,42 @@ class Registration(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(h.grant(), "private-grant")
             self.assertNotIn(b"private-grant", h.grant_path().read_bytes())
 
+    async def test_balance_provenance_and_correction(self):
+        old = json.dumps([h.DOMAIN, "private-grant", 8]).encode()
+        h.grant_path().write_bytes(Fernet(h.KEY.read_bytes()).encrypt(old))
+        with patch("builtins.print"):
+            await h.provision("first", saved=True)
+            self.assertEqual(h.token_status()["estimated_remaining"], 7)
+            self.assertNotIn("estimate_basis", h.token_status())
+            await h.main(["token-balance", "5"])
+            initial = h.token_status()["estimate_basis"]
+            self.assertEqual(initial["entered_balance"], 5)
+            self.assertTrue(initial["entered_at"].endswith("Z"))
+            await h.provision("second", saved=True)
+            await h.provision("third", saved=True)
+            self.assertEqual(h.token_status()["estimate_basis"],
+                             {**initial, "local_registrations": 2})
+            self.assertEqual(h.token_status()["estimated_remaining"], 3)
+            await h.main(["token-balance", "2"])
+            corrected = h.token_status()["estimate_basis"]
+            self.assertEqual(corrected["entered_balance"], 2)
+            self.assertEqual(corrected["local_registrations"], 0)
+            h.set_grant("replacement")
+            self.assertNotIn("estimate_basis", h.token_status())
+
+    async def test_request_quantity_is_local_and_never_uses_saved_token(self):
+        with patch("builtins.print") as output, patch.object(h, "grant_info", side_effect=AssertionError):
+            await h.main(["token-request"])
+            self.assertIn("one registration", output.call_args.args[0])
+            await h.main(["token-request", "12"])
+            self.assertIn("12 registrations", output.call_args.args[0])
+            self.assertIn(h.DOMAIN, output.call_args.args[0])
+            self.assertNotIn("private-grant", str(output.call_args_list))
+            for invalid in (["0"], ["-1"], ["2", "3"], ["many"]):
+                with self.assertRaises(ValueError):
+                    await h.main(["token-request", *invalid])
+        self.assertEqual(self.used, 0)
+
     async def test_rejected_and_uncertain_allowance(self):
         h.set_grant("revoked", 5)
         with self.assertRaisesRegex(ValueError, "token-request"):

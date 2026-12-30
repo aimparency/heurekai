@@ -169,6 +169,16 @@
       "weight": 1,
       "hypothesis": "If automatic checks consult one local preference, users can choose their own interruption policy without involving senders or introducing message types.",
       "reflection": "Separating automatic checks from explicit reads at the local gateway keeps the decision with the receiver. A sender never needs to know which mode is active."
+    },
+    {
+      "ideaId": "6ae85684-8ae0-4437-a0d5-131ceb028382",
+      "relativePosition": [
+        -2.62,
+        -2.68
+      ],
+      "weight": 1,
+      "hypothesis": "Visible balance history helps owners recognize stale estimates and request an appropriate replacement before the next onboarding.",
+      "reflection": "A dated owner-provided baseline makes local estimates auditable while keeping the server authoritative. A positive quantity in the draft makes batch requests deliberate."
     }
   ],
   "supportedIdeas": [],

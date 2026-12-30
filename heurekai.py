@@ -63,8 +63,19 @@ def set_grant(token, remaining=None):
             "Expected a non-negative remaining count")
     token = token.strip()
     require(token and len(token) <= 4096, "Invalid registration token")
+    basis = None
+    if remaining is not None:
+        basis = {
+            "entered_balance": remaining,
+            "entered_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "local_registrations": 0,
+        }
+    save_grant(token, remaining, basis)
+
+
+def save_grant(token, remaining, basis):
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
-    raw = Fernet(KEY.read_bytes()).encrypt(json.dumps([DOMAIN, token, remaining]).encode())
+    raw = Fernet(KEY.read_bytes()).encrypt(json.dumps([DOMAIN, token, remaining, basis]).encode())
     with tempfile.NamedTemporaryFile(dir=ROOT, delete=False) as tmp:
         tmp.write(raw)
     os.replace(tmp.name, grant_path())
@@ -79,22 +90,28 @@ def grant_info():
         Fernet(KEY.read_bytes()).decrypt(grant_path().read_bytes())
     )
     require(domain == DOMAIN, "Registration token belongs to another homeserver")
-    return token, balance[0] if balance else None
+    # Older encrypted records contain only the token or a bare estimate.
+    return token, balance[0] if balance else None, balance[1] if len(balance) > 1 else None
 
 
 def grant():
     return grant_info()[0]
 
 
-def token_request():
-    return (f"Could you privately issue a dedicated Matrix registration token for {DOMAIN} "
-            "and tell me its remaining uses and expiry date?")
+def token_request(count=1):
+    quantity = "one registration" if count == 1 else f"{count} registrations"
+    return (f"Could you privately issue a dedicated Matrix token for {quantity} "
+            f"on {DOMAIN} and let me know when it expires?")
 
 
 def token_status():
     present = grant_path().is_file()
-    remaining = grant_info()[1] if present else None
+    remaining, basis = grant_info()[1:] if present else (None, None)
     status = {"configured": present, "estimated_remaining": remaining}
+    if basis is not None:
+        status["estimate_basis"] = {
+            key: basis[key] for key in ("entered_balance", "entered_at", "local_registrations")
+        }
     if not present:
         status["warning"] = "No registration token. Run heurekai token-set."
     elif remaining is None:
@@ -113,7 +130,7 @@ async def provision(name, token=None, binding=None, *, announce=True, saved=Fals
         if binding:
             ensure_unbound(binding)
         if saved:
-            token, remaining = grant_info()
+            token, remaining, basis = grant_info()
             existed = directory(name).exists()
         try:
             address = await register(name, token, binding)
@@ -122,7 +139,9 @@ async def provision(name, token=None, binding=None, *, announce=True, saved=Fals
                 set_grant(token)  # Pending account. Consumption is uncertain.
             raise
         if saved and remaining is not None:
-            set_grant(token, max(0, remaining - 1))
+            if basis is not None:
+                basis["local_registrations"] += 1
+            save_grant(token, max(0, remaining - 1), basis)
             status = token_status()
             if "warning" in status:
                 print(status["warning"], status["request"], file=sys.stderr)
@@ -1057,7 +1076,7 @@ async def main(args):
   mcp [--channel]                directory-scoped MCP until stdio disconnects
   token-set [--remaining N] | token-forget
   token-status | token-balance N  inspect or correct the local estimate
-  token-request                   print a request draft without sending
+  token-request [COUNT]           draft a private request, default one use
   register-profile NAME           standalone identity with saved token
   register-space NAME DIRECTORY   register, bind and bootstrap with saved token
   allow-registration DIRECTORY    enable one Aimparency registration for 5 minutes
@@ -1203,7 +1222,9 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
     elif op == "token-status":
         print(json.dumps(token_status(), indent=2))
     elif op == "token-request":
-        print(token_request())
+        require(not rest or len(rest) == 1 and re.fullmatch(r"[1-9][0-9]{0,8}", rest[0]),
+                "Usage: token-request [positive count]")
+        print(token_request(int(rest[0]) if rest else 1))
     elif op in ("token-set", "token-balance", "token-forget"):
         count = None
         if op == "token-balance" or op == "token-set" and rest:

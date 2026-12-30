@@ -25,7 +25,12 @@ Run `heurekai token-status` or use the setup MCP’s `identity_status`. Neither 
 
 - For a new dedicated token with 20 uses, run `heurekai token-set --remaining 20` and enter the token at the hidden prompt.
 - For an existing token, ask the administrator how many uses remain. If the answer is five, run `heurekai token-balance 5`. This keeps the saved token.
-- At three or fewer estimated uses, the owner terminal and setup MCP show a warning and a replacement request. `heurekai token-request` prints a draft at any time. Send the draft privately to your administrator. It contains no token and nothing is sent automatically.
+- At three or fewer estimated uses, the owner terminal and setup MCP show a warning and a replacement request. `heurekai token-request` drafts a request for one registration. Use `heurekai token-request 5` for five registrations. Send the draft privately to your administrator. It contains no token and nothing is sent automatically.
+
+When you enter a balance, `estimate_basis` records the amount, the UTC time
+you entered it and the number of confirmed registrations on this device since
+then. A new balance replaces the previous baseline. Older saved estimates
+remain usable without an invented entry date.
 
 Only confirmed registrations through this local saved token decrement the estimate. Other machines, expiry and revocation can make it inaccurate. An uncertain registration resets the estimate to unknown. A zero estimate never blocks a valid registration. Replacing the token without specifying a count resets the estimate.
 
