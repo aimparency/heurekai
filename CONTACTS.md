@@ -31,6 +31,12 @@ Approval joins the specified room and then checks its actual state. The room mus
 
 ## Finish and start chatting
 
+If `confirm` reports **Waiting for acceptance**, your account is the only
+joined member and your intended contact still has the invitation. You can
+close the terminal. Run `confirm` again after they join. A second invitation
+is unnecessary. If membership changed or another invitation is outstanding,
+review the room before proceeding. No device trust is established in either case.
+
 On the initiating side, after the recipient joins:
 
 ```sh

@@ -1,0 +1,24 @@
+{
+  "id": "e165032f-4240-4b30-86ff-8ecac0ab211e",
+  "text": "Explain when an encrypted invitation is still waiting for acceptance",
+  "description": "The Felix Life invitation returned Membership changed during ordinary pending acceptance. Show waiting only for an outgoing pending contact when Matrix confirms the local account is the only joined member and the intended peer has the sole invitation. Keep unexpected membership blocked and never change trust.",
+  "archived": false,
+  "color": "#662d3d",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "51 tests passed. Eight unconfirmed states covered. Only a sole invitation from the local user to the exact pending peer, with the local account alone in the encrypted invite-only room, shows Waiting for acceptance. No device lookup or trust changes in any unconfirmed case.",
+    "date": 1798635183185
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

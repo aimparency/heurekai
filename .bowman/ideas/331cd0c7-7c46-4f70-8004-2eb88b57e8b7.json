@@ -139,6 +139,16 @@
       "weight": 1,
       "hypothesis": "An owner can change conversations online without broadening the default scope of automatic wakeups.",
       "reflection": "Per-conversation claims survive a handoff without duplicating paid turns. Keep following future contacts opt-in so choosing a peer does not implicitly grant wake privileges."
+    },
+    {
+      "ideaId": "e165032f-4240-4b30-86ff-8ecac0ab211e",
+      "relativePosition": [
+        3.62,
+        0.98
+      ],
+      "weight": 1,
+      "hypothesis": "An accurate pending message helps owners distinguish waiting for their contact from a room requiring review.",
+      "reflection": "The original failure came from applying the final two-member check before distinguishing the ordinary pending invitation. Existing Matrix state suffices without additional messages."
     }
   ],
   "supportedIdeas": [],

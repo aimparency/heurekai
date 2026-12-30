@@ -383,19 +383,6 @@ async def guard(c, d, contact, *, pin=False, review=False):
         ),
         "Missing Megolm",
     )
-    members = check(await c.joined_members(rid)).members
-    require(
-        {m.user_id for m in members} == {d["user"], contact["user"]},
-        "Membership changed",
-    )
-    require(
-        not any(
-            e.get("type") == "m.room.member"
-            and e.get("content", {}).get("membership") == "invite"
-            for e in state
-        ),
-        "Additional invite pending",
-    )
     require(
         any(
             e.get("type") == "m.room.join_rules"
@@ -404,6 +391,26 @@ async def guard(c, d, contact, *, pin=False, review=False):
         ),
         "Expected an invite-only room",
     )
+    members = check(await c.joined_members(rid)).members
+    joined = {member.user_id for member in members}
+    invites = [
+        event for event in state
+        if event.get("type") == "m.room.member"
+        and event.get("content", {}).get("membership") == "invite"
+    ]
+    if (
+        pin and contact.get("status") == "pending"
+        and joined == {d["user"]}
+        and len(invites) == 1
+        and invites[0].get("state_key") == contact["user"]
+        and invites[0].get("sender") == d["user"]
+    ):
+        raise ValueError("Waiting for acceptance. Run confirm again after your contact joins.")
+    require(
+        joined == {d["user"], contact["user"]},
+        "Membership changed. Review the room members and invitation before continuing.",
+    )
+    require(not invites, "Additional invite pending")
     users = {d["user"], contact["user"]}
     c.users_for_key_query.update(users)
     response = check(await c.keys_query())

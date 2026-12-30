@@ -61,6 +61,38 @@ class Contacts(unittest.IsolatedAsyncioTestCase):
             await h.approve("garden", self.sender, self.room)
         self.assertNotEqual(self.data["contacts"][self.sender]["status"], "connected")
 
+    async def test_pending_confirm_distinguishes_waiting_from_membership_changes(self):
+        await h.request("garden", self.sender)
+        contact = self.data["contacts"][self.sender]
+        owner = self.data["user"]
+        visitor = "@visitor:test"
+        self.c.rooms = {self.room: Obj(encrypted=True)}
+        invitation = {"type": "m.room.member", "sender": owner, "state_key": self.sender,
+                      "content": {"membership": "invite"}}
+        rules = {"type": "m.room.join_rules", "content": {"join_rule": "invite"}}
+        encrypted = {"type": "m.room.encryption", "content": {"algorithm": h.ALG}}
+        for joined, invites, expected in [
+            ([owner], [invitation], "Waiting for acceptance"),
+            ([owner], [], "Membership changed"),
+            ([owner], [{**invitation, "state_key": visitor}], "Membership changed"),
+            ([owner], [{**invitation, "sender": visitor}], "Membership changed"),
+            ([owner], [invitation, {**invitation, "state_key": visitor}], "Membership changed"),
+            ([owner, visitor], [invitation], "Membership changed"),
+            ([owner, self.sender], [invitation], "Additional invite pending"),
+        ]:
+            with self.subTest(joined=joined, invites=invites):
+                self.c.joined_members.return_value = Obj(members=[Obj(user_id=u) for u in joined])
+                self.c.room_get_state.return_value = Obj(events=[encrypted, rules, *invites])
+                with self.assertRaisesRegex(ValueError, expected):
+                    await h.confirm("garden", self.sender)
+                self.assertEqual(contact["status"], "pending")
+                self.assertNotIn("devices", contact)
+        self.c.joined_members.return_value = Obj(members=[Obj(user_id=owner)])
+        self.c.room_get_state.return_value = Obj(events=[encrypted, invitation])
+        with self.assertRaisesRegex(ValueError, "invite-only"):
+            await h.confirm("garden", self.sender)
+        self.c.keys_query.assert_not_awaited()
+
     async def test_device_changes_and_extra_members(self):
         c = self.c
         c.rooms = {self.room: Obj(encrypted=True)}
