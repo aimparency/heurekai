@@ -1,0 +1,30 @@
+{
+  "id": "331cd0c7-7c46-4f70-8004-2eb88b57e8b7",
+  "text": "Give idea spaces and personal assistants lasting relationships over Matrix",
+  "description": "Let people and their assistants build relationships across sessions and devices. Keep humans in control of who can communicate, what can be shared and when to step away.",
+  "archived": false,
+  "color": "#666666",
+  "tags": [],
+  "supportingConnections": [
+    {
+      "ideaId": "ba68e9a8-8f15-4a3a-804e-ea7ca6dd0578",
+      "relativePosition": [
+        -3.71,
+        0.56
+      ],
+      "weight": 1
+    }
+  ],
+  "supportedIdeas": [],
+  "committedIn": [],
+  "status": {
+    "state": "open",
+    "comment": "",
+    "date": 1798594445318
+  },
+  "intrinsicValue": 1000,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}
