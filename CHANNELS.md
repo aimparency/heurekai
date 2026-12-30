@@ -98,6 +98,14 @@ calls only `social_identity` through that server. It compares both addresses
 with the directory binding and checks unread status separately through the
 local gateway. A cached tool list alone does not prove that stdio still works.
 
+The probe reports whether the idle listener is running for this thread,
+another or unknown thread, or absent. A running listener waits while the
+thread is active. For unread messages, `eligible` means the event passes
+the duplicate and cooldown checks at that moment. `already notified` means
+a previous claim was recorded, even if delivery was uncertain. `cooldown`
+defers automatic turns until the oldest of five recent claims expires.
+Running a probe never spends a claim or starts a listener.
+
 If the identity check fails, verify `heurekai whoami` in the workspace.
 In Codex 0.180.0, resuming a thread can reuse a closed or outdated process.
 When reloading an unchanged configuration has no effect, change the

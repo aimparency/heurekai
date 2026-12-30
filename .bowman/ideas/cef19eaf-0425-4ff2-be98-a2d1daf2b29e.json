@@ -1,0 +1,24 @@
+{
+  "id": "cef19eaf-0425-4ff2-be98-a2d1daf2b29e",
+  "text": "Show why an unread Matrix message has not woken the selected thread",
+  "description": "The MCP identity check can pass even when there is no listener or a different thread owns it. Extend the explicit probe with listener ownership, duplicate and cooldown information without exposing event IDs, reading content or claiming an alert.",
+  "archived": false,
+  "color": "#2d6660",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "37 tests passed. Live probe showed active thread, this thread owns the listener, matching MCP pair, no unread. Tests cover absent and competing listeners, duplicate and cooldown without recording new claims.",
+    "date": 1798614807077
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

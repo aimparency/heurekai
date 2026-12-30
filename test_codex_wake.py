@@ -123,6 +123,28 @@ class Wake(unittest.IsolatedAsyncioTestCase):
             during_continuations=during_continuations,
         )
 
+    async def test_probe_reports_listener_and_eligibility_without_claiming(self):
+        import time
+        from codex_wake import eligibility, listener_lock, listener_status
+
+        self.setup_stop()
+        with listener_lock(self.marker, "one"):
+            self.assertEqual(listener_status(self.marker, "one"), "this thread")
+            self.assertEqual(listener_status(self.marker, "two"), "another or unknown thread")
+        self.assertEqual(listener_status(self.marker, "one"), "not running")
+
+        def status(event):
+            return eligibility(self.marker, event, time.time())[0]
+
+        self.assertEqual(status("first"), "eligible")
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(self.marker.with_suffix(".times").exists())
+        for i in range(5):
+            self.action.return_value = {"pending": str(i)}
+            self.assertIsNotNone(await self.hook())
+            self.assertEqual(status(str(i)), "already notified")
+        self.assertEqual(status("next"), "cooldown")
+
     async def test_only_watched_thread_can_claim_until_listener_exits(self):
         from codex_wake import listener_lock
 

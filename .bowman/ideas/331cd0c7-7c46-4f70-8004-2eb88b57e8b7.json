@@ -69,6 +69,16 @@
       "weight": 1,
       "hypothesis": "Binding the shared claim to the live listener’s thread prevents an unrelated session consuming its alert.",
       "reflection": "A conversation-wide claim prevents duplicate alerts but alone lets another session suppress the intended alert. Checking listener ownership before sync and claim preserves routing during overlapping sessions."
+    },
+    {
+      "ideaId": "cef19eaf-0425-4ff2-be98-a2d1daf2b29e",
+      "relativePosition": [
+        3.63,
+        0.95
+      ],
+      "weight": 1,
+      "hypothesis": "Explaining the delivery decision locally reduces the need to send extra test messages and restart working components.",
+      "reflection": "The listener lock and claim history already contain enough information to diagnose suppression locally. No new Matrix events or persistent data needed."
     }
   ],
   "supportedIdeas": [],

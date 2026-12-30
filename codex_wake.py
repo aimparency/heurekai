@@ -138,6 +138,17 @@ def client_guard(pid):
     return validate
 
 
+def eligibility(marker, event, now):
+    """Snapshot the same decision for a diagnostic or an exclusive claim."""
+    digest = hashlib.sha256(event.encode()).hexdigest()
+    if marker.is_file() and marker.read_text() == digest:
+        return "already notified", digest, []
+    history = marker.with_suffix(".times")
+    times = json.loads(history.read_text()) if history.exists() else []
+    times = [t for t in times if now - 600 < t <= now]
+    return "cooldown" if len(times) >= 5 else "eligible", digest, times
+
+
 async def claim(pending, marker, validate, idle=None):
     # Serialize sync and claim with Stop, separate from the listener lifetime lock.
     with marker.with_suffix(".claim").open("a") as lock:
@@ -148,23 +159,17 @@ async def claim(pending, marker, validate, idle=None):
         event = await pending()
         if not event:
             return "quiet"
-        digest = hashlib.sha256(event.encode()).hexdigest()
-        if marker.is_file() and marker.read_text() == digest:
-            return "already notified"
-        # Limit only automated model turns. Leave unread messages pending.
-        history = marker.with_suffix(".times")
         now = time.time()
-        times = json.loads(history.read_text()) if history.exists() else []
-        times = [t for t in times if now - 600 < t <= now]
-        if len(times) >= 5:
-            return "cooldown"
+        status, digest, times = eligibility(marker, event, now)
+        if status != "eligible":
+            return status
         if idle and not await idle():
             return "busy"
         validate()
         # Claim before submitting. Never retry a potentially paid turn.
         tmp = marker.with_suffix(".tmp")
         tmp.write_text(json.dumps(times + [now]))
-        tmp.replace(history)
+        tmp.replace(marker.with_suffix(".times"))
         tmp.write_text(digest)
         tmp.replace(marker)
         return "claimed"
@@ -180,17 +185,23 @@ def listener_lock(marker, thread_id):
         yield
 
 
-def stop_allowed(marker, session_id):
+def listener_status(marker, session_id):
     # A stale file after listener exit never restricts standalone hooks.
     with marker.with_suffix(".lock").open("a+") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
             if not isinstance(session_id, str) or not session_id:
-                return False
+                return "another or unknown thread"
             lock.seek(0)
-            return lock.read(65) == hashlib.sha256(session_id.encode()).hexdigest()
-        return True
+            if lock.read(65) == hashlib.sha256(session_id.encode()).hexdigest():
+                return "this thread"
+            return "another or unknown thread"
+        return "not running"
+
+
+def stop_allowed(marker, session_id):
+    return listener_status(marker, session_id) in ("this thread", "not running")
 
 
 async def stop(event, state, selection, discover, action, *, during_continuations=False):
@@ -270,10 +281,14 @@ async def watch(
             if probe:
                 validate()
                 print("Thread:", "idle" if await codex.idle(thread_id) else "active")
+                print("Idle listener:", listener_status(marker, thread_id))
                 await codex.verify_mcp(thread_id, selection)
                 validate()
                 print("MCP identity and approved peer match.")
-                print("Unread:", bool(await pending()))
+                event = await pending()
+                print("Unread:", bool(event))
+                if event:
+                    print("Automatic notification:", eligibility(marker, event, time.time())[0])
                 return
             return await tick(codex, thread_id, pending, marker, validate)
 
