@@ -8,6 +8,7 @@ import os
 import subprocess
 import time
 import uuid
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import aiohttp
@@ -169,6 +170,29 @@ async def claim(pending, marker, validate, idle=None):
         return "claimed"
 
 
+@contextmanager
+def listener_lock(marker, thread_id):
+    with marker.with_suffix(".lock").open("a+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock.truncate(0)
+        lock.write(hashlib.sha256(thread_id.encode()).hexdigest())
+        lock.flush()
+        yield
+
+
+def stop_allowed(marker, session_id):
+    # A stale file after listener exit never restricts standalone hooks.
+    with marker.with_suffix(".lock").open("a+") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if not isinstance(session_id, str) or not session_id:
+                return False
+            lock.seek(0)
+            return lock.read(65) == hashlib.sha256(session_id.encode()).hexdigest()
+        return True
+
+
 async def stop(event, state, selection, discover, action, *, during_continuations=False):
     if event.get("cwd") != str(Path.cwd()):
         return
@@ -185,7 +209,12 @@ async def stop(event, state, selection, discover, action, *, during_continuation
         if discover() != selection:
             raise EndWatch("Directory selection changed")
 
+        if not stop_allowed(marker, event.get("session_id")):
+            raise EndWatch("Listener belongs to another thread")
+
     marker = marker_for(state, selection)
+    if not stop_allowed(marker, event.get("session_id")):
+        return
     if await claim(pending, marker, validate) == "claimed":
         return {"decision": "block", "reason": NOTICE}
 
@@ -248,9 +277,7 @@ async def watch(
                 return
             return await tick(codex, thread_id, pending, marker, validate)
 
-    with marker.with_suffix(".lock").open("a") as lock:
-        if not probe:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with nullcontext() if probe else listener_lock(marker, thread_id):
         while True:
             try:
                 if check_client:

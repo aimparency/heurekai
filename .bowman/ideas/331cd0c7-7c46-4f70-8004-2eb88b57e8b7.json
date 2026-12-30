@@ -59,6 +59,16 @@
       "weight": 1,
       "hypothesis": "An identity round trip catches a closed connection with a healthy-looking catalog before the first alert. Refute if an unavailable MCP or wrong peer passes the check, or the diagnostic accesses a message body.",
       "reflection": "Calling social_identity caught the real Transport closed case despite cached tools. Verifying both addresses distinguishes a stale directory selection from a dead process and avoids exposing messages."
+    },
+    {
+      "ideaId": "778f9aaa-eaaf-4d50-b3f8-b317c79ca05a",
+      "relativePosition": [
+        -3.65,
+        -0.86
+      ],
+      "weight": 1,
+      "hypothesis": "Binding the shared claim to the live listener’s thread prevents an unrelated session consuming its alert.",
+      "reflection": "A conversation-wide claim prevents duplicate alerts but alone lets another session suppress the intended alert. Checking listener ownership before sync and claim preserves routing during overlapping sessions."
     }
   ],
   "supportedIdeas": [],

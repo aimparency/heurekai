@@ -123,6 +123,38 @@ class Wake(unittest.IsolatedAsyncioTestCase):
             during_continuations=during_continuations,
         )
 
+    async def test_only_watched_thread_can_claim_until_listener_exits(self):
+        from codex_wake import listener_lock
+
+        self.setup_stop()
+        with listener_lock(self.marker, "target"):
+            with self.assertRaises(BlockingIOError):
+                with listener_lock(self.marker, "other"):
+                    self.fail("duplicate listener")
+            self.assertIsNone(await self.hook())
+            self.assertIsNone(await self.hook(session_id="other"))
+            self.action.assert_not_called()
+            self.assertIsNotNone(await self.hook(session_id="target"))
+            self.assertEqual(await self.poll(), "already notified")
+        self.action.return_value = {"pending": "later"}
+        self.assertIsNotNone(await self.hook(session_id="other"))
+
+    async def test_listener_started_during_stop_sync(self):
+        from contextlib import ExitStack
+        from codex_wake import listener_lock
+
+        self.setup_stop()
+        with ExitStack() as stack:
+            async def sync(*args):
+                stack.enter_context(listener_lock(self.marker, "target"))
+                return {"pending": "event"}
+
+            self.action.side_effect = sync
+            with self.assertRaises(EndWatch):
+                await self.hook(session_id="other")
+            self.assertFalse(self.marker.exists())
+            self.assertFalse(self.marker.with_suffix(".times").exists())
+
     async def test_shared_claim_both_orders_and_recursion(self):
         self.setup_stop()
         self.assertIsNone(await self.hook(stop_hook_active=True))

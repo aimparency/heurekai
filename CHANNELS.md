@@ -79,6 +79,13 @@ conversation. Further messages remain unread and eligible for the next check
 after the cooldown. Manual reads and sends remain unrestricted. A Stop hook
 alone cannot wake an idle client.
 
+While a listener owns the conversation, only Stop events matching its thread
+can claim a notification. Custom wrappers must forward Codex's `session_id`
+along with `cwd` and `stop_hook_active`. Restart older listeners once after
+upgrading so they publish the thread digest. Missing or unmatched IDs skip
+the check while the listener holds the lock. After exit, standalone Stop
+checks resume automatically.
+
 On timeout, unexpected errors or a missing peer, check the selected directory with `heurekai whoami`. Update both the gateway and the stdio adapter together. They use the check operation to avoid accidentally acknowledging unread messages. Local read state is shared by clients of the same profile. No Matrix read receipt is sent.
 
 ### Wake an idle local Codex thread (experimental)

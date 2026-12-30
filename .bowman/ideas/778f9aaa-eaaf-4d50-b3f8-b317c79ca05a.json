@@ -1,0 +1,24 @@
+{
+  "id": "778f9aaa-eaaf-4d50-b3f8-b317c79ca05a",
+  "text": "Route Codex Stop notices to the thread running the conversation listener",
+  "description": "Two sessions in the same workspace share a claim marker. Reproduce with synthetic Stop events and a held listener lock. Only the selected thread should check and claim a new message while watching. After exit, standalone Stop should resume.",
+  "archived": false,
+  "color": "#662d31",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "36 tests passed. Two synthetic competing sessions reproduced the lost notice before the fix. Live listener accepted the target ID and rejected another. Verified both local hooks remain trusted. Wrappers must forward session_id.",
+    "date": 1798614700439
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}
