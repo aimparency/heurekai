@@ -12,7 +12,7 @@
   "committedIn": [],
   "status": {
     "state": "implemented",
-    "comment": "77 tests passed. A temporary source change followed by a social-only restart left setup reporting the earlier snapshot. Reloading setup matched the CLI. Setup catalog 1039 to 1133 bytes, default result unchanged at 369, opt-in 412.",
+    "comment": "An independently restarted social process can match while setup stays stale. The temporary source test reproduces this. The isolated package upgrade check now compares both real stdio processes against the installed CLI after reinstall. Both snapshots matched and the encrypted profile stayed unchanged.",
     "date": 1798641816190
   },
   "intrinsicValue": 0,

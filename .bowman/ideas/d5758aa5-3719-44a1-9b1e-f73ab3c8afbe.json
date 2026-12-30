@@ -14,7 +14,7 @@
       ],
       "weight": 1,
       "hypothesis": "Comparing each process with the same installed source snapshot can identify which process needs a reload after an upgrade.",
-      "reflection": "Each MCP process has its own startup snapshot. A matching social version cannot confirm owner setup has picked up an upgrade. Contact selection changes remain independent of source reloads."
+      "reflection": "The CLI and social source matched on a real installation while the owner setup process still ran a previous release. Verifying both stdio snapshots after a tool reinstall catches incomplete upgrades without exposing profile data."
     }
   ],
   "supportedIdeas": [

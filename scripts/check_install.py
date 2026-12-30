@@ -96,13 +96,12 @@ async def check(root):
         )
         async with stdio_client(params) as (r, w), ClientSession(r, w) as session:
             await session.initialize()
-            request = {"include_version": True} if tool == "social_identity" else {}
-            result = await session.call_tool(tool, request)
+            result = await session.call_tool(tool, {"include_version": True})
             assert not result.isError
             data = json.loads(result.content[0].text)
-            if request:
+            if tool == "social_identity":
                 data = data["ok"]
-                assert data["directory_version"] == after
+            assert data["directory_version"] == after, tool
             assert data["identity"] == identity
     assert profile.read_bytes() == encrypted
     print("Install, upgrade, binding, setup and social MCP checks passed.")
