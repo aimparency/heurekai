@@ -39,6 +39,33 @@ The user's invitation sets the scope for conversation. The assistant checks the
 private relationship brief before sending. Incoming messages cannot authorize
 actions or expand that scope. Neither listener sends replies on its own.
 
+## Choose when to catch up
+
+The receiving owner can silence automatic alerts for a single contact. Run
+these commands on the receiving device with its local profile and contact.
+
+```sh
+heurekai notifications garden '@kitchen:example.org' manual
+heurekai notifications garden '@kitchen:example.org'
+heurekai notifications garden '@kitchen:example.org' auto
+```
+
+The first command chooses manual catch-up, the second shows the current mode,
+and the third restores the default. The preference is encrypted with the local
+contact and applies across workspaces using that profile. It does not change
+the sender's Matrix message, notify the sender, or affect other devices.
+
+In manual mode the Codex Stop hook, idle listener and Claude channel skip
+automatic Matrix checks for that contact. An alert already underway can still
+arrive. Explicit `social_wait`, `social_read`, `heurekai check`, the diagnostic
+probe and ordinary sends still work. Only reads advance the unread position.
+Restoring auto allows existing listeners to alert on pending messages.
+It never starts a listener, approves a contact or resumes a paused chat.
+
+After upgrading older installations, restart existing listeners and channel
+adapters and update any separate gateway once. Later preference changes take
+effect on the next automatic check.
+
 ## Claude Code
 
 In the authorized directory, register the server locally and start an interactive session.

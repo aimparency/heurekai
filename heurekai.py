@@ -586,6 +586,12 @@ def local(name, op, peer, text):
         if op == "contacts":
             return {p: x["status"] for p, x in d["contacts"].items()}
         x = d["contacts"][peer]
+        if op == "notifications":
+            if text:
+                require(text in ("manual", "auto"), "Expected manual or auto")
+                x["notifications"] = text
+                save(name, d)
+            return x.get("notifications", "auto")
         if op == "relationship":
             require(x["status"] == "connected", "Conversation unavailable")
             result = {"private_owner_context": x.get("context", "")}
@@ -653,6 +659,9 @@ def read_page(history, contact):
 async def action(name, op, peer="", text="", *, validate=None):
     if op not in ("read", "recall", "send", "check"):
         return local(name, op, peer, text)
+    if op == "check" and text == "automatic":
+        if load(name)["contacts"][peer].get("notifications", "auto") != "auto":
+            return {"pending": None}
     async with client(name, peer) as (c, d):
         x = d["contacts"][peer]
         rid = x["room"]
@@ -662,8 +671,13 @@ async def action(name, op, peer="", text="", *, validate=None):
         if validate:
             validate()  # Selection may have changed during Matrix sync.
         if op == "check":
+            if text == "automatic" and x.get("notifications", "auto") != "auto":
+                return {"pending": None}
             incoming = latest_incoming(d, x)
-            return {"pending": incoming if incoming != x.get("read_through") else None}
+            result = {"pending": incoming if incoming != x.get("read_through") else None}
+            if text == "probe":
+                result["notifications"] = x.get("notifications", "auto")
+            return result
         if op == "recall":
             history = d["history"].get(rid, {})
             event = history.get(text)
@@ -1058,6 +1072,7 @@ async def main(args):
   relationship NAME PEER [--notes]   view private guidance and optional notes
   set-note NAME PEER EVENT_ID KIND   read peer-claim, question or owner-decision from stdin
   forget-note NAME PEER EVENT_ID     delete an owner note
+  notifications NAME PEER [manual|auto]   inspect or set local alerts
   contacts NAME | identity NAME | queue NAME
   read NAME PEER | send NAME PEER TEXT
   pause NAME PEER | flag NAME PEER REASON | approve-resume NAME PEER
@@ -1230,6 +1245,11 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
         await review_devices(*rest)
     elif op == "confirm":
         await confirm(*rest)
+    elif op == "notifications":
+        require(len(rest) in (2, 3), "Usage: notifications NAME PEER [manual|auto]")
+        name, peer, *mode = rest
+        require(peer in load(name)["contacts"], "Unknown contact")
+        print(local(name, op, peer, mode[0] if mode else ""))
     elif op in ("set-note", "forget-note"):
         require(len(rest) == (4 if op == "set-note" else 3), "Expected NAME PEER EVENT_ID and a kind for set-note")
         name, peer, event_id, *kind = rest

@@ -254,7 +254,7 @@ async def stop(event, state, selection, discover, action, *, during_continuation
         return
 
     async def pending():
-        result = await action(selection["profile"], "check", selection["peer"])
+        result = await action(selection["profile"], "check", selection["peer"], "automatic")
         return result["pending"]
 
     def validate():
@@ -332,7 +332,7 @@ async def watch(
             raise EndWatch("Directory selection changed")
 
     async def pending():
-        status = await action(selection["profile"], "check", selection["peer"])
+        status = await action(selection["profile"], "check", selection["peer"], "automatic")
         return status["pending"]
 
     async def poll():
@@ -351,9 +351,12 @@ async def watch(
                 await codex.verify_mcp(thread_id, selection)
                 validate()
                 print("MCP identity and approved peer match.")
-                event = await pending()
+                result = await action(selection["profile"], "check", selection["peer"], "probe")
+                event = result["pending"]
                 print("Unread:", bool(event))
-                if event:
+                if result.get("notifications") == "manual":
+                    print("Automatic notification: disabled by receiver")
+                elif event:
                     print("Automatic notification:", eligibility(marker, event, time.time())[0])
                 return
             if marker is None:

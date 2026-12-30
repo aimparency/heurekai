@@ -54,6 +54,57 @@ class Safety(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 h.directory(name)
 
+    async def test_manual_catchup_is_local_and_never_consumes_or_claims(self):
+        from codex_wake import stop, marker_for
+
+        data = h.load("a")
+        data["contacts"]["c"] = {"user": "@c:test", "room": "!other", "status": "connected"}
+        data["history"] = {"!test": {"$1": {"sender": "@b:example.org", "text": "hello"}}}
+        h.save("a", data)
+        selection = {"profile": "a", "peer": "b"}
+        marker = marker_for(h.ROOT, selection)
+        async def hook():
+            return await stop({"cwd": str(Path.cwd())}, h.ROOT, selection,
+                              lambda: selection, h.action)
+
+        self.assertEqual(h.local("a", "notifications", "b", ""), "auto")
+        with patch("builtins.print"):
+            await h.main(["notifications", "a", "b", "manual"])
+        self.assertEqual(h.local("a", "notifications", "c", ""), "auto")
+        gateway = h.social_gateway("a", "b")
+        self.assertIn("error", await gateway({"op": "notifications", "text": "auto"}))
+        with patch.object(h, "client", side_effect=AssertionError("automatic Matrix access")):
+            self.assertIsNone(await hook())
+            self.assertFalse(marker.exists())
+            self.assertFalse(marker.with_suffix(".times").exists())
+            result = await gateway({"op": "check", "text": "automatic"})
+            self.assertEqual(result, {"ok": {"pending": None}})
+
+        matrix = AsyncMock()
+        matrix.room_send.return_value.event_id = "$sent"
+
+        @h.asynccontextmanager
+        async def client(*args):
+            yield matrix, h.load("a")
+
+        with (
+            patch.object(h, "client", client),
+            patch.object(h, "sync", AsyncMock()),
+            patch.object(h, "guard", AsyncMock()),
+        ):
+            self.assertEqual(await h.action("a", "check", "b"), {"pending": "$1"})
+            self.assertEqual(await h.action("a", "check", "b", "probe"),
+                             {"pending": "$1", "notifications": "manual"})
+            await h.action("a", "send", "b", "ordinary text")
+            self.assertEqual(matrix.room_send.await_args.args[2],
+                             {"msgtype": "m.text", "body": "ordinary text"})
+            h.local("a", "notifications", "b", "auto")
+            self.assertIsNotNone(await hook())
+            self.assertIsNone(await hook())
+            h.local("a", "notifications", "b", "manual")
+            self.assertEqual((await h.action("a", "read", "b"))["untrusted_messages"][0]["id"], "$1")
+            self.assertEqual(await h.action("a", "check", "b"), {"pending": None})
+
     async def test_private_context(self):
         h.local("a", "set-context", "b", "only discuss plants")
         self.assertNotIn(

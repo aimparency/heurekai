@@ -159,6 +159,16 @@
       "weight": 1,
       "hypothesis": "An owner can find and select an approved peer in two tool calls without consulting the CLI or changing the running social client.",
       "reflection": "Sharing a single selection filter between discovery and switching makes every displayed address usable, while keeping the roster out of the social MCP."
+    },
+    {
+      "ideaId": "1ac3d558-4fce-474e-87b3-3e451baa11bd",
+      "relativePosition": [
+        0.73,
+        3.68
+      ],
+      "weight": 1,
+      "hypothesis": "If automatic checks consult one local preference, users can choose their own interruption policy without involving senders or introducing message types.",
+      "reflection": "Separating automatic checks from explicit reads at the local gateway keeps the decision with the receiver. A sender never needs to know which mode is active."
     }
   ],
   "supportedIdeas": [],

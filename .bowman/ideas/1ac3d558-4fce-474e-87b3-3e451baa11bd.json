@@ -1,0 +1,24 @@
+{
+  "id": "1ac3d558-4fce-474e-87b3-3e451baa11bd",
+  "text": "Let the receiver choose manual catch-up for one Matrix conversation",
+  "description": "The owner can opt out of automatic checks for a contact while keeping manual sends, checks, waits and reads available. Apply on the receiving device only, leaving Matrix messages unchanged. Use encrypted local contact settings. Keep current defaults, including no listener unless explicitly started.",
+  "archived": false,
+  "color": "#662d50",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "53 tests passed. A receiver can use notifications NAME PEER manual or auto locally. Automatic checks skip Matrix and claims in manual mode. Tests verify normal m.text payloads, manual reads and sends, isolation between peers, blocked social writes, and one notification on restoring auto.",
+    "date": 1798635767841
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

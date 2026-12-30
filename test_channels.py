@@ -58,6 +58,7 @@ class Channel(unittest.IsolatedAsyncioTestCase):
             nonlocal reads
             request = json.loads(await reader.readline())
             self.assertEqual(request["op"], "check")
+            self.assertEqual(request["text"], "automatic")
             reads += 1
             response = {"pending": "untrusted payload"}
             writer.write(json.dumps({"ok": response}).encode() + b"\n")

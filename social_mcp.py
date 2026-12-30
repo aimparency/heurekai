@@ -137,7 +137,7 @@ async def watch(write, interval=10):
     alerts = 0
     while alerts < 10:
         try:
-            response = await call("check")
+            response = await call("check", "automatic")
         except (OSError, ValueError, TimeoutError):
             print("Heurekai: gateway unavailable, retrying.", file=sys.stderr)
             await asyncio.sleep(30)

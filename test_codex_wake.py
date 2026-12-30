@@ -307,9 +307,9 @@ class FollowSelection(unittest.IsolatedAsyncioTestCase):
         current = a
         checks, turns, verified = [], [], []
 
-        async def action(profile, op, peer):
+        async def action(profile, op, peer, mode):
             nonlocal current
-            self.assertEqual((profile, op), ("one", "check"))
+            self.assertEqual((profile, op, mode), ("one", "check", "automatic"))
             self.assertEqual(listener_status(marker_for(root, current), thread), "this thread")
             checks.append(peer)
             if len(checks) == 1:
