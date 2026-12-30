@@ -79,6 +79,44 @@ class Registration(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["user"], "@heurekai-assistant:example.org")
         self.assertEqual(self.used, 1)
 
+    async def test_legacy_token_and_low_balance(self):
+        old = json.dumps([h.DOMAIN, "private-grant"]).encode()
+        h.grant_path().write_bytes(Fernet(h.KEY.read_bytes()).encrypt(old))
+        self.assertIsNone(h.token_status()["estimated_remaining"])
+        with patch("builtins.print") as output:
+            await h.main(["token-balance", "5"])
+            await h.provision("one", saved=True)
+            self.assertNotIn("running low", str(output.call_args_list))
+            await h.provision("two", saved=True)
+            self.assertEqual(h.token_status()["estimated_remaining"], 3)
+            self.assertIn("running low", str(output.call_args_list))
+            await h.main(["token-status"])
+            await h.main(["token-request"])
+            self.assertIn("privately issue", str(output.call_args_list))
+            self.assertNotIn("private-grant", str(output.call_args_list))
+            self.assertEqual(self.used, 2)
+            with self.assertRaises(ValueError):
+                await h.main(["token-balance", "-2"])
+            self.assertEqual(h.grant(), "private-grant")
+            self.assertNotIn(b"private-grant", h.grant_path().read_bytes())
+
+    async def test_rejected_and_uncertain_allowance(self):
+        h.set_grant("revoked", 5)
+        with self.assertRaisesRegex(ValueError, "token-request"):
+            await h.provision("rejected", saved=True)
+        self.assertEqual(h.token_status()["estimated_remaining"], 5)
+        h.set_grant("private-grant", 1)
+        with patch("builtins.print"):
+            await h.provision("final", saved=True)
+        self.assertEqual(h.token_status()["estimated_remaining"], 0)
+        self.assertIn("request", h.token_status())
+        self.mode = "uncertain"
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            await h.provision("uncertain", saved=True)
+        self.assertIsNone(h.token_status()["estimated_remaining"])
+        await h.main(["token-forget"])
+        self.assertFalse(h.token_status()["configured"])
+
     async def test_server_limit(self):
         self.assertNotIn(b"private-grant", h.grant_path().read_bytes())
         for n in range(20):

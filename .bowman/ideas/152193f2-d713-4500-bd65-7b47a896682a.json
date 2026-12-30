@@ -1,0 +1,24 @@
+{
+  "id": "152193f2-d713-4500-bd65-7b47a896682a",
+  "text": "Warn when a saved Matrix registration token has three estimated uses left",
+  "description": "The Matrix validity endpoint reports a boolean, not a balance. Let the owner set a known starting allowance, decrement only after confirmed registrations, show an estimate or unknown in the setup MCP and CLI, and prepare a private replacement request without sharing the token.",
+  "archived": false,
+  "color": "#2d6641",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "46 tests passed including legacy encrypted token, 4 to 3 warning, unknown outcomes, rejected attempts, zero estimate, setup MCP and no token disclosure. Actual CLI reports existing token configured with unknown balance. token-request prints an unsent draft.",
+    "date": 1798626022619
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

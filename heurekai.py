@@ -58,35 +58,74 @@ def grant_path():
     return ROOT / (".registration-" + DOMAIN)
 
 
-def set_grant(token):
+def set_grant(token, remaining=None):
+    require(remaining is None or type(remaining) is int and remaining >= 0,
+            "Expected a non-negative remaining count")
     token = token.strip()
     require(token and len(token) <= 4096, "Invalid registration token")
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
-    raw = Fernet(KEY.read_bytes()).encrypt(json.dumps([DOMAIN, token]).encode())
+    raw = Fernet(KEY.read_bytes()).encrypt(json.dumps([DOMAIN, token, remaining]).encode())
     with tempfile.NamedTemporaryFile(dir=ROOT, delete=False) as tmp:
         tmp.write(raw)
     os.replace(tmp.name, grant_path())
 
 
-def grant():
+def grant_info():
     require(
         grant_path().is_file(),
         "Ask your homeserver admin for a registration token and run token-set.",
     )
-    domain, token = json.loads(
+    domain, token, *balance = json.loads(
         Fernet(KEY.read_bytes()).decrypt(grant_path().read_bytes())
     )
     require(domain == DOMAIN, "Registration token belongs to another homeserver")
-    return token
+    return token, balance[0] if balance else None
 
 
-async def provision(name, token=None, binding=None, *, announce=True):
+def grant():
+    return grant_info()[0]
+
+
+def token_request():
+    return (f"Could you privately issue a dedicated Matrix registration token for {DOMAIN} "
+            "and tell me its remaining uses and expiry date?")
+
+
+def token_status():
+    present = grant_path().is_file()
+    remaining = grant_info()[1] if present else None
+    status = {"configured": present, "estimated_remaining": remaining}
+    if not present:
+        status["warning"] = "No registration token. Run heurekai token-set."
+    elif remaining is None:
+        status["note"] = "Count unknown. Set an admin-confirmed balance with heurekai token-balance N."
+    elif remaining <= 3:
+        status["warning"] = f"Registration token running low. Estimated uses left: {remaining}."
+    if "warning" in status:
+        status["request"] = token_request()
+    return status
+
+
+async def provision(name, token=None, binding=None, *, announce=True, saved=False):
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (ROOT / "bindings.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if binding:
             ensure_unbound(binding)
-        address = await register(name, token, binding)
+        if saved:
+            token, remaining = grant_info()
+            existed = directory(name).exists()
+        try:
+            address = await register(name, token, binding)
+        except Exception:
+            if saved and not existed and directory(name).exists():
+                set_grant(token)  # Pending account. Consumption is uncertain.
+            raise
+        if saved and remaining is not None:
+            set_grant(token, max(0, remaining - 1))
+            status = token_status()
+            if "warning" in status:
+                print(status["warning"], status["request"], file=sys.stderr)
         if announce:
             print(address)
 
@@ -153,7 +192,7 @@ async def register(name, token, binding):
             if status == 429:
                 raise ValueError("Rate limited. Wait before trying again.")
             raise ValueError(
-                "Registration rejected. Check name and token validity, expiry and remaining uses."
+                "Registration rejected. Check name, token expiry and remaining uses. Run heurekai token-request for a replacement draft."
             )
         require(
             status == 200 and out.get("user_id") == data["user"],
@@ -724,7 +763,7 @@ async def register_space(name, path):
 
 
 async def register_profile(name, binding=None, *, announce=True):
-    await provision(name, grant(), binding, announce=announce)
+    await provision(name, binding=binding, announce=announce, saved=True)
     try:
         async with client(name) as (c, d):
             await sync(name, c, d)
@@ -806,8 +845,8 @@ async def setup_mcp(bindings):
 
     @setup.tool()
     async def identity_status(name: str = ""):
-        """Show the current directory identity or preview a local profile name."""
-        result = {"directory": str(root), "domain": DOMAIN}
+        """Show directory identity and registration allowance or preview a profile."""
+        result = {"directory": str(root), "domain": DOMAIN, "registration": token_status()}
         try:
             current = bindings.discover(ROOT, load)
             result["identity"] = current["identity"]
@@ -915,7 +954,9 @@ async def main(args):
   whoami | unlink                inspect selection or revoke here
   mcp --setup                  owner-only identity selection and registration
   mcp [--channel]                directory-scoped MCP until stdio disconnects
-  token-set | token-forget        manage this homeserver's registration token
+  token-set [--remaining N] | token-forget
+  token-status | token-balance N  inspect or correct the local estimate
+  token-request                   print a request draft without sending
   register-profile NAME           standalone identity with saved token
   register-space NAME DIRECTORY   register, bind and bootstrap with saved token
   allow-registration DIRECTORY    enable one Aimparency registration for 5 minutes
@@ -943,6 +984,9 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
         "check",
         "token-set",
         "token-forget",
+        "token-status",
+        "token-balance",
+        "token-request",
         "register-profile",
         "register-space",
         "allow-registration",
@@ -1048,14 +1092,30 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
     if op == "init":
         KEY.parent.mkdir(parents=True, exist_ok=True)
         KEY.open("xb").write(Fernet.generate_key())
-    elif op == "token-set":
-        set_grant(
-            getpass.getpass("Registration token for " + DOMAIN + ": ")
-            if sys.stdin.isatty()
-            else sys.stdin.readline()
-        )
-    elif op == "token-forget":
-        grant_path().unlink(missing_ok=True)
+    elif op == "token-status":
+        print(json.dumps(token_status(), indent=2))
+    elif op == "token-request":
+        print(token_request())
+    elif op in ("token-set", "token-balance", "token-forget"):
+        count = None
+        if op == "token-balance" or op == "token-set" and rest:
+            if op == "token-set":
+                require(rest[0] == "--remaining", "Usage: token-set [--remaining N]")
+                rest = rest[1:]
+            require(len(rest) == 1 and re.fullmatch(r"[0-9]{1,9}", rest[0]),
+                    "Expected a non-negative remaining count")
+            count = int(rest[0])
+        if op == "token-set":
+            token = (getpass.getpass("Registration token for " + DOMAIN + ": ")
+                     if sys.stdin.isatty() else sys.stdin.readline())
+        ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with (ROOT / "bindings.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if op == "token-forget":
+                grant_path().unlink(missing_ok=True)
+            else:
+                set_grant(grant() if op == "token-balance" else token, count)
+                print(json.dumps(token_status(), indent=2))
     elif op == "register-profile":
         (name,) = rest
         await register_profile(name)

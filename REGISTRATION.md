@@ -2,7 +2,7 @@
 
 Ask the homeserver administrator for a **dedicated registration token**. For example, “Could you issue me a Matrix registration token for up to 20 accounts and send it privately?” Include an expiry date if desired. Tuwunel administrators can [issue tokens with a use cap and optional expiry](https://github.com/matrix-construct/tuwunel/blob/v2.1.0/src/admin/token/mod.rs) using the admin token command with `--max-uses 20`.
 
-Anyone with the token can spend its remaining allowance. It is not tied to a laptop, username prefix or daily rate. The homeserver enforces the limit. Heurekai does not assume a remaining count or request admin credentials. No central Heurekai account service is needed.
+Anyone with the token can spend its remaining allowance. It is not tied to a laptop, username prefix or daily rate. The homeserver enforces the limit. Heurekai never needs admin credentials. No central Heurekai account service is needed.
 
 ## Save the token once
 
@@ -18,6 +18,16 @@ python heurekai.py token-set
 ```
 
 Replace the example domain. Use the same three exports in later terminals. Skip init if you already have a key. Enter the registration token at the hidden prompt. Heurekai encrypts it locally for that server. A process with access to both the key and state can decrypt it. Keep untrusted agents away from the owner account.
+
+## Check the remaining allowance
+
+Run `heurekai token-status` or use the setup MCP’s `identity_status`. Neither spends a registration. [Matrix token validity](https://spec.matrix.org/v1.15/client-server-api/#get_matrixclientv1registermloginregistration_tokenvalidity) reports only a boolean. Heurekai keeps an optional local estimate and never sends the token in a validity URL.
+
+- For a new dedicated token with 20 uses, run `heurekai token-set --remaining 20` and enter the token at the hidden prompt.
+- For an existing token, ask the administrator how many uses remain. If the answer is five, run `heurekai token-balance 5`. This keeps the saved token.
+- At three or fewer estimated uses, the owner terminal and setup MCP show a warning and a replacement request. `heurekai token-request` prints a draft at any time. Send the draft privately to your administrator. It contains no token and nothing is sent automatically.
+
+Only confirmed registrations through this local saved token decrement the estimate. Other machines, expiry and revocation can make it inaccurate. An uncertain registration resets the estimate to unknown. A zero estimate never blocks a valid registration. Replacing the token without specifying a count resets the estimate.
 
 ## Standalone assistants
 

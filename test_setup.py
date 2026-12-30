@@ -23,6 +23,10 @@ class Setup(unittest.IsolatedAsyncioTestCase):
             (profile / "profile").write_bytes(
                 Fernet(key.read_bytes()).encrypt(json.dumps(data).encode())
             )
+            grant = json.dumps(["example.org", "hidden-grant", 3]).encode()
+            (state / ".registration-example.org").write_bytes(
+                Fernet(key.read_bytes()).encrypt(grant)
+            )
             params = StdioServerParameters(
                 command=sys.executable,
                 args=[
@@ -45,6 +49,10 @@ class Setup(unittest.IsolatedAsyncioTestCase):
                     {"identity_status", "identity_use"},
                 )
                 status = await c.call_tool("identity_status", {"name": "new"})
+                allowance = json.loads(status.content[0].text)["registration"]
+                self.assertEqual(allowance["estimated_remaining"], 3)
+                self.assertIn("warning", allowance)
+                self.assertNotIn("hidden-grant", str(status))
                 self.assertEqual(
                     json.loads(status.content[0].text)["address"],
                     "@heurekai-new:example.org",

@@ -109,6 +109,16 @@
       "weight": 1,
       "hypothesis": "An owner can match the sender’s event to local Stop or idle-turn evidence without adding an agent protocol or sending additional messages.",
       "reflection": "A local event digest can correlate the latest claim with a sender’s existing event ID, even after read. Stop preparation and API confirmation provide different evidence. Neither proves a human or model read the content."
+    },
+    {
+      "ideaId": "152193f2-d713-4500-bd65-7b47a896682a",
+      "relativePosition": [
+        -3.72,
+        -0.45
+      ],
+      "weight": 1,
+      "hypothesis": "Visible low allowance and a ready request prevent failed onboarding while keeping administrator credentials off laptops.",
+      "reflection": "Standard Matrix exposes only validity. Local tracking needs an admin-confirmed baseline and remains an estimate when a grant is shared."
     }
   ],
   "supportedIdeas": [],
