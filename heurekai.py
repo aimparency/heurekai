@@ -1035,11 +1035,14 @@ async def setup_mcp(bindings):
     root = Path.cwd().resolve()
     gate = asyncio.Lock()
 
-    def selectable(current):
+    def current_contacts(current):
         profile = load(current["profile"])
         require(profile["user"] == current["identity"], "Directory identity changed")
+        return profile["contacts"]
+
+    def selectable(contacts):
         choices = {}
-        for key, contact in profile["contacts"].items():
+        for key, contact in contacts.items():
             if contact["status"] == "connected":
                 address = contact["user"]
                 choices[address] = key if address not in choices else None
@@ -1061,7 +1064,14 @@ async def setup_mcp(bindings):
                 require(bindings.authorization(ROOT, root).is_file(),
                         "List contacts from the original profile directory")
                 result["profile"] = current["profile"]
-                result["approved_peers"] = sorted(selectable(current))
+                contacts = current_contacts(current)
+                result["approved_peers"] = sorted(selectable(contacts))
+                if current["peer"]:
+                    selected = contacts[current["peer"]]
+                    require(selected["user"] == current["contact"] and selected["room"] == current["room"],
+                            "Directory selection changed")
+                    result["peer_status"] = selected["status"]
+                    result["notifications"] = selected.get("notifications", "auto")
         if name:
             path = directory(name)
             result["exists"] = path.exists()
@@ -1087,7 +1097,7 @@ async def setup_mcp(bindings):
                         "Select a conversation in the original profile directory")
                 selected = None
                 if peer:
-                    selected = selectable(current).get(peer)
+                    selected = selectable(current_contacts(current)).get(peer)
                     require(selected is not None, "Choose an approved, connected Matrix ID")
                 bindings.select(ROOT, name, selected, load)
                 return await identity_status()

@@ -5,7 +5,18 @@
   "archived": false,
   "color": "#662d65",
   "tags": [],
-  "supportingConnections": [],
+  "supportingConnections": [
+    {
+      "ideaId": "8b79dabd-72ee-4e53-b466-5fcc284d3423",
+      "relativePosition": [
+        3.74,
+        0.29
+      ],
+      "weight": 1,
+      "hypothesis": "Showing contact state separately from notification preference helps owners diagnose silence without restarting MCP or accidentally resuming a paused contact.",
+      "reflection": "Selection alone does not establish that a conversation is connected or automatic alerts are enabled. Showing both fields for the selected contact keeps the other relationship details private."
+    }
+  ],
   "supportedIdeas": [
     "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
   ],

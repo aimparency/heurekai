@@ -108,6 +108,24 @@ class Setup(unittest.IsolatedAsyncioTestCase):
                 chosen = roster["approved_peers"][0]
                 picked = await c.call_tool("identity_use", {"name": roster["profile"], "peer": chosen})
                 self.assertFalse(picked.isError)
-                self.assertEqual((await choices())["peer"], chosen)
+                selected = await choices()
+                self.assertEqual(selected["peer"], chosen)
+                self.assertEqual(selected["peer_status"], "connected")
+                self.assertEqual(selected["notifications"], "auto")
+                self.assertNotIn("peer_status", roster)
+                self.assertNotIn("peer_status", json.loads(picked.content[0].text))
+
+                # Simulate another owner process updating the encrypted profile.
+                for state_name in ("connected", "paused", "flagged"):
+                    data["contacts"]["one"].update(status=state_name, notifications="manual")
+                    saved = Fernet(key.read_bytes()).encrypt(json.dumps(data).encode())
+                    (profile / "profile").write_bytes(saved)
+                    selected = await choices()
+                    self.assertEqual(selected["peer_status"], state_name)
+                    self.assertEqual(selected["notifications"], "manual")
+                    self.assertEqual(chosen in selected["approved_peers"], state_name == "connected")
+                    self.assertNotIn("private brief", str(selected))
+                    self.assertNotIn("private note", str(selected))
+                    self.assertEqual((profile / "profile").read_bytes(), saved)
                 (root / ".heurekai/identity.json").unlink()
                 self.assertNotIn("approved_peers", await choices())

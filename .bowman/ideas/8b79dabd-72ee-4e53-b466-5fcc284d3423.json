@@ -1,0 +1,24 @@
+{
+  "id": "8b79dabd-72ee-4e53-b466-5fcc284d3423",
+  "text": "Distinguish a paused conversation from manual catch-up in owner status",
+  "description": "The selected peer can remain visible after pause, while a connected peer may have automatic checks disabled. Show the selected contact’s local approval state and notification preference in the existing opt-in setup response. Exclude all other contact details.",
+  "archived": false,
+  "color": "#6e3561",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "6a583647-f322-47a6-8dfe-7aab8cbc1583"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "72 tests passed. A single setup MCP session observed connected, paused and flagged states and automatic and manual settings. Profile bytes stayed unchanged. Tool catalog 1039 bytes, sample opt-in response 444 to 493 bytes.",
+    "date": 1798641601824
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}
