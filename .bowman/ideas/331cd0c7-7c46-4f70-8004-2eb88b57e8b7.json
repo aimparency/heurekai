@@ -209,6 +209,16 @@
       "weight": 1,
       "hypothesis": "A paused contact should not disable alerts for the next approved contact in the same MCP session.",
       "reflection": "Pausing one relationship should leave the directory able to notice another approved conversation. Manual checks still report the paused state."
+    },
+    {
+      "ideaId": "949e2e65-0654-4608-ab03-828728a26ca1",
+      "relativePosition": [
+        1.74,
+        -3.32
+      ],
+      "weight": 1,
+      "hypothesis": "A slow successful Matrix check can guide when to poll again so the wait does not systematically fail on healthy connections.",
+      "reflection": "The one-second allowance caused a reproducible timeout on steady slow connections. Measured latency helps schedule checks but cannot guarantee the next one will finish."
     }
   ],
   "supportedIdeas": [],

@@ -107,10 +107,11 @@ async def social_wait(seconds: int = 30):
         return {"error": "Choose 0–45 seconds"}
     deadline = time.monotonic() + seconds
     while True:
+        started = time.monotonic()
+        if seconds and started >= deadline:
+            return {"unread": False}
         try:
-            async with asyncio.timeout(
-                max(0.01, deadline - time.monotonic()) if seconds else 10
-            ):
+            async with asyncio.timeout(deadline - started if seconds else 10):
                 result = await call("check")
         except TimeoutError:
             return {"error": "Message check timed out"}
@@ -120,14 +121,16 @@ async def social_wait(seconds: int = 30):
             return result
         if result["ok"]["pending"]:
             return {"unread": True}
-        remaining = deadline - time.monotonic()
-        if remaining <= 10:
+        now = time.monotonic()
+        remaining = deadline - now
+        # Reserve a full check plus latency margin for the final poll.
+        reserve = max(1.0, 1.5 * (now - started))
+        if remaining <= reserve:
             if remaining > 0:
-                await asyncio.sleep(max(0, remaining - 1))
-                if remaining > 1:
-                    continue
+                await asyncio.sleep(remaining)
             return {"unread": False}
-        await asyncio.sleep(10)
+        await asyncio.sleep(min(10, remaining - reserve))
+
 
 
 async def watch(write, interval=10):

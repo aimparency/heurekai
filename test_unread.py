@@ -134,6 +134,36 @@ class Unread(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await social.social_wait(), {"unread": True})
             self.assertIn("error", await social.social_wait(50))
 
+    async def test_wait_budgets_the_last_poll_using_observed_latency(self):
+        clock = 0.0
+
+        async def advance(seconds):
+            nonlocal clock
+            clock += seconds
+
+        async def check(op):
+            await advance(1.15)
+            return {"ok": {"pending": None}}
+
+        with (
+            patch.object(social, "time") as timer,
+            patch.object(social.asyncio, "sleep", advance),
+            patch.object(social, "call", side_effect=check) as calls,
+        ):
+            timer.monotonic.side_effect = lambda: clock
+            self.assertEqual(await social.social_wait(3), {"unread": False})
+            self.assertEqual(calls.await_count, 2)
+            self.assertAlmostEqual(clock, 3)
+
+    async def test_wait_preserves_real_timeout_after_empty_check(self):
+        with (
+            patch.object(social, "call", AsyncMock(side_effect=[
+                {"ok": {"pending": None}}, TimeoutError(),
+            ])),
+            patch.object(social.asyncio, "sleep", AsyncMock()),
+        ):
+            self.assertEqual(await social.social_wait(5), {"error": "Message check timed out"})
+
     async def test_channel_deduplicates_and_stops(self):
         writer = AsyncMock()
         values = [{"ok": {"pending": x}} for x in ("hello", "hello", None)]

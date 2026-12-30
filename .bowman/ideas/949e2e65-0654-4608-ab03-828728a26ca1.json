@@ -1,0 +1,24 @@
+{
+  "id": "949e2e65-0654-4608-ab03-828728a26ca1",
+  "text": "Give the last social_wait poll enough time to finish",
+  "description": "Reproduced a timeout after a successful empty check with 1.15 s latency and a three-second wait. Budget the next check using observed duration. Preserve genuine errors and the requested deadline.",
+  "archived": false,
+  "color": "#2d6653",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "Full unittest suite passed. Simulated 1.15 s checks using the real event loop now return unread false at 3.0 s. Separate test preserves timeout when the next check fails.",
+    "date": 1798640898973
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}
