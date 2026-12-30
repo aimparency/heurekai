@@ -84,7 +84,7 @@ class Unread(unittest.IsolatedAsyncioTestCase):
 
         gateway = h.social_gateway("me", "p")
 
-        async def call(op, text=""):
+        async def call(op, text="", peer=None):
             return await gateway({"op": op, "text": text})
 
         with (

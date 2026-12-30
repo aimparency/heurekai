@@ -68,8 +68,8 @@ class LaptopReconnect(unittest.IsolatedAsyncioTestCase):
             self.assertTrue({"social_identity", "social_relationship", "social_wait"} <= names)
             self.assertFalse({"identity_use", "set_context"} & names)
 
-            async def call(tool):
-                reply = await session.call_tool(tool, {})
+            async def call(tool, **args):
+                reply = await session.call_tool(tool, args)
                 self.assertFalse(reply.isError)
                 self.assertNotIn("fake-secret", str(reply))
                 return json.loads(reply.content[0].text)
@@ -101,7 +101,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             for tool in ("social_identity", "social_relationship", "social_wait"):
                 self.assertIn("error", await call(tool))
 
-    async def test_old_session_loses_access_and_new_one_sees_only_selected_brief(self):
+    async def test_live_switch_keeps_briefs_and_actions_scoped(self):
         await self.owner("set-context", self.garden, "only planting dates")
         await self.owner("set-context", self.kitchen, "only recipes")
         await self.owner("use", self.garden)
@@ -110,14 +110,52 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             self.assertEqual((await call("social_relationship"))["ok"],
                              {"private_owner_context": "only planting dates"})
             await self.owner("use", self.kitchen)
-            for tool in ("social_identity", "social_relationship"):
-                reply = await call(tool)
+            self.assertEqual((await call("social_identity"))["ok"]["peer"], self.kitchen)
+            for tool, args in [
+                ("social_relationship", {}), ("social_relationship", {"peer": self.garden}),
+                ("social_read", {}), ("social_send", {"text": "old draft"}),
+                ("social_send", {"text": "old draft", "peer": self.garden}),
+                ("social_pause", {}), ("social_flag", {"reason": "old issue"}),
+            ]:
+                reply = await call(tool, **args)
                 self.assertIn("error", reply)
                 self.assertNotIn("only recipes", str(reply))
                 self.assertNotIn("only planting dates", str(reply))
+            self.assertEqual((await call("social_relationship", peer=self.kitchen))["ok"],
+                             {"private_owner_context": "only recipes"})
         async with self.connect() as call:
             self.assertEqual((await call("social_identity"))["ok"]["peer"], self.kitchen)
             self.assertEqual((await call("social_relationship"))["ok"],
                              {"private_owner_context": "only recipes"})
         marker = self.workspace / ".heurekai/identity.json"
         self.assertEqual(json.loads(marker.read_text()), {"profile": "assistant"})
+
+    async def test_setup_and_first_peer_in_one_running_session(self):
+        params = StdioServerParameters(
+            command=sys.executable, args=[*self.cli, "mcp", "--setup"], env=self.env,
+            cwd=self.workspace,
+        )
+        async with (
+            self.connect() as call,
+            stdio_client(params) as (r, w),
+            ClientSession(r, w) as setup,
+        ):
+            await setup.initialize()
+
+            async def select(**args):
+                return await setup.call_tool("identity_use", {"name": "assistant", **args})
+
+            self.assertIn("error", await call("social_identity"))
+            self.assertFalse((await select()).isError)
+            self.assertIsNone((await call("social_identity"))["ok"]["peer"])
+            self.assertTrue((await select(peer="@unknown:test")).isError)
+            self.assertTrue((await select(peer=self.garden, create=True)).isError)
+            self.assertFalse((await select(peer=self.garden)).isError)
+            self.assertEqual((await call("social_identity"))["ok"]["peer"], self.garden)
+            self.assertIn("ok", await call("social_relationship"))
+            self.assertFalse((await select(peer="")).isError)
+            self.assertIsNone((await call("social_identity"))["ok"]["peer"])
+            self.assertIn("error", await call("social_relationship", peer=self.garden))
+            self.assertFalse((await select(peer=self.kitchen)).isError)
+            self.assertIn("error", await call("social_relationship"))
+            self.assertIn("ok", await call("social_relationship", peer=self.kitchen))

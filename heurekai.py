@@ -612,7 +612,7 @@ def read_page(history, contact):
     return result
 
 
-async def action(name, op, peer="", text=""):
+async def action(name, op, peer="", text="", *, validate=None):
     if op not in ("read", "recall", "send", "check"):
         return local(name, op, peer, text)
     async with client(name, peer) as (c, d):
@@ -621,6 +621,8 @@ async def action(name, op, peer="", text=""):
         require(x["status"] == "connected", "Conversation unavailable")
         await sync(name, c, d, x)
         await guard(c, d, x)
+        if validate:
+            validate()  # Selection may have changed during Matrix sync.
         if op == "check":
             incoming = latest_incoming(d, x)
             return {"pending": incoming if incoming != x.get("read_through") else None}
@@ -641,9 +643,10 @@ async def action(name, op, peer="", text=""):
         return {"sent": sent.event_id}
 
 
-def social_gateway(name, peer, validate=None):
+def social_gateway(name, peer, validate=None, *, gate=None):
     """Serialize social operations and recheck the binding after waiting."""
-    gate = asyncio.Lock()
+    if gate is None:
+        gate = asyncio.Lock()
 
     async def request(msg):
         try:
@@ -659,7 +662,7 @@ def social_gateway(name, peer, validate=None):
                     try:
                         validate()
                     except (OSError, ValueError, KeyError):
-                        return {"error": "Directory binding unavailable. Reconnect."}
+                        return {"error": "Directory changed. Check social_identity."}
                 if "expected" in msg:
                     profile = load(name)
                     require(
@@ -669,7 +672,11 @@ def social_gateway(name, peer, validate=None):
                         },
                         "Pairing changed",
                     )
-                result = await asyncio.wait_for(action(name, op, peer, text), 45)
+                async with asyncio.timeout(45):
+                    if validate:
+                        result = await action(name, op, peer, text, validate=validate)
+                    else:
+                        result = await action(name, op, peer, text)
                 if op == "identity":
                     result = {
                         "identity": result,
@@ -850,6 +857,7 @@ async def setup_mcp(bindings):
         try:
             current = bindings.discover(ROOT, load)
             result["identity"] = current["identity"]
+            result["peer"] = current["contact"]
         except (ValueError, OSError, KeyError):
             result["identity"] = None
         if name:
@@ -861,8 +869,8 @@ async def setup_mcp(bindings):
         return result
 
     @setup.tool()
-    async def identity_use(name: str, create: bool = False):
-        """Select an existing profile here. Set create only for an explicitly authorized new account costing one registration."""
+    async def identity_use(name: str, create: bool = False, peer: str | None = None):
+        """Select a profile. Only create with explicit approval. On a bound profile, peer selects an approved Matrix ID or an empty string clears it."""
         async with gate:
             path = directory(name)
             marker = root / ".heurekai"
@@ -870,6 +878,19 @@ async def setup_mcp(bindings):
                 not marker.is_symlink() and (not marker.exists() or marker.is_dir()),
                 "Unsafe marker",
             )
+            if peer is not None:
+                require(not create, "Do not combine registration and conversation selection")
+                current = bindings.discover(ROOT, load)
+                require(current["profile"] == name and bindings.authorization(ROOT, root).is_file(),
+                        "Select a conversation in the original profile directory")
+                selected = None
+                if peer:
+                    matches = [key for key, contact in load(name)["contacts"].items()
+                               if contact["user"] == peer and contact["status"] == "connected"]
+                    require(len(matches) == 1, "Choose an approved, connected Matrix ID")
+                    selected = matches[0]
+                bindings.select(ROOT, name, selected, load)
+                return await identity_status()
             hint = marker / "identity.json"
             require(
                 not hint.is_symlink() and not hint.exists(),
@@ -901,45 +922,58 @@ async def setup_mcp(bindings):
     await setup.run_stdio_async()
 
 
+def directory_session(directory):
+    """Follow owner selections within one identity, never retarget queued work."""
+    gate = asyncio.Lock()
+    identity = first = None
+    switched = False
+
+    def selection():
+        nonlocal identity, first, switched
+        info = directory.discover(ROOT, load)
+        account = (info["profile"], info["identity"])
+        if identity is None:
+            identity = account
+        require(account == identity, "Local identity changed")
+        if info["peer"]:
+            if first is None:
+                first = info
+            elif first != info:
+                switched = True
+        return info
+
+    try:
+        selection()  # Pin an existing selection even before the first tool call.
+    except (OSError, ValueError, KeyError):
+        pass  # The owner may still be setting up this directory.
+
+    async def call(op, text="", peer=None):
+        try:
+            info = selection()
+            if op == "identity":
+                return {"ok": {"identity": info["identity"], "peer": info["contact"]}}
+            if not info["peer"]:
+                return {"error": "Select an approved conversation with heurekai use NAME PEER."}
+            if peer is not None and peer != info["contact"]:
+                return {"error": "Peer mismatch. Check social_identity."}
+            if switched and peer is None and op != "check":
+                return {"error": "Conversation changed. Check social_identity and specify the intended peer."}
+
+            def validate():
+                require(selection() == info, "Directory selection changed")
+
+            request = social_gateway(info["profile"], info["peer"], validate, gate=gate)
+            return await request({"op": op, "text": text})
+        except (OSError, ValueError, KeyError):
+            return {"error": "Directory unavailable or identity changed. Check heurekai whoami."}
+
+    return call
+
+
 async def directory_mcp(directory, channels):
     import social_mcp
 
-    info = directory.discover(ROOT, load)
-    name, peer = info["profile"], info["peer"]
-    if not peer:
-        require(
-            not channels,
-            "Choose an approved peer with heurekai use NAME PEER before starting channels",
-        )
-
-        async def unpaired(op, text=""):
-            try:
-                current = directory.discover(ROOT, load)
-            except (OSError, ValueError, KeyError):
-                return {"error": "Directory binding unavailable. Reconnect."}
-            if op == "identity" and current == info:
-                return {"ok": {"identity": info["identity"], "peer": None}}
-            return {
-                "error": "Select an approved peer with heurekai use NAME PEER and reconnect."
-            }
-
-        social_mcp.call = unpaired
-        return await social_mcp.run()
-
-    require(
-        load(name)["contacts"][peer]["status"] == "connected",
-        "Conversation unavailable",
-    )
-
-    def validate():
-        require(directory.discover(ROOT, load) == info, "Directory selection changed")
-
-    request = social_gateway(name, peer, validate)
-
-    async def paired(op, text=""):
-        return await request({"op": op, "text": text})
-
-    social_mcp.call = paired
+    social_mcp.call = directory_session(directory)
     await social_mcp.run(channels)
 
 

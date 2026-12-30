@@ -6,7 +6,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -94,6 +94,32 @@ class Safety(unittest.IsolatedAsyncioTestCase):
                 await h.action("a", "send", "b", "blocked")
             self.assertEqual(matrix.room_send.await_count, 7)
 
+    async def test_directory_switch_during_sync_blocks_stale_send(self):
+        directory = Mock()
+        initial = {"profile": "a", "identity": "@a:test", "contact": "@b:test",
+                   "peer": "b", "room": "!one:test"}
+        directory.discover.return_value = initial
+        call = h.directory_session(directory)
+        matrix = AsyncMock()
+
+        @h.asynccontextmanager
+        async def fake(*args):
+            yield matrix, h.load("a")
+
+        async def change(*args):
+            directory.discover.return_value = {**initial, "peer": "c", "contact": "@c:test"}
+
+        with (
+            patch.object(h, "client", fake),
+            patch.object(h, "sync", side_effect=change),
+            patch.object(h, "guard", AsyncMock()),
+        ):
+            self.assertIn("error", await call("send", "old draft", peer="@b:test"))
+            matrix.room_send.assert_not_awaited()
+            self.assertIn("error", await call("send", "old draft"))
+            directory.discover.return_value = {**initial, "identity": "@other:test"}
+            self.assertIn("error", await call("identity"))
+
     async def test_standalone_socket_still_expires(self):
         sock = h.ROOT / "socket"
         with patch.object(h.asyncio, "sleep", AsyncMock()) as deadline:
@@ -105,7 +131,7 @@ class Safety(unittest.IsolatedAsyncioTestCase):
         entered, release = asyncio.Event(), asyncio.Event()
         allowed = True
 
-        async def hold(*args):
+        async def hold(*args, **kwargs):
             entered.set()
             await release.wait()
             return "ok"

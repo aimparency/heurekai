@@ -119,6 +119,16 @@
       "weight": 1,
       "hypothesis": "Visible low allowance and a ready request prevent failed onboarding while keeping administrator credentials off laptops.",
       "reflection": "Standard Matrix exposes only validity. Local tracking needs an admin-confirmed baseline and remains an estimate when a grant is shared."
+    },
+    {
+      "ideaId": "074d13e6-d523-4195-8897-f553aba1db8e",
+      "relativePosition": [
+        3.75,
+        0.12
+      ],
+      "weight": 1,
+      "hypothesis": "Refreshing the owner binding on every call removes pairing restarts without routing old messages to new recipients.",
+      "reflection": "Rechecking selection within a fixed local identity makes first pairing live. Explicit peer checks after switching avoid silently retargeting drafts. A new identity still requires a new process."
     }
   ],
   "supportedIdeas": [],

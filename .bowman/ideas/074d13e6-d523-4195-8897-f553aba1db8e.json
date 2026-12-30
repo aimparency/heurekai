@@ -1,0 +1,24 @@
+{
+  "id": "074d13e6-d523-4195-8897-f553aba1db8e",
+  "text": "Pick up approved contact selections without restarting directory MCP",
+  "description": "A running directory MCP captures one initial peer, so a newly paired Life workspace needs a restart. Follow owner-selected conversations live within the same local identity, support no peer at startup, and fail closed on stale targets, unlink and identity changes. Test in one actual stdio client.",
+  "archived": false,
+  "color": "#5c2d66",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "48 tests passed in checkout. One stdio client discovered a new binding, paired, cleared and switched via setup MCP. Stale sends and cross-peer brief access blocked, including selection changes during Matrix sync. Real read-only stdio checks verified both Life and v7. Social catalog remains 7 tools, 1718 to 2131 UTF-8 bytes.",
+    "date": 1798633150265
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}
