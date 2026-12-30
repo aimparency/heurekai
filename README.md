@@ -32,6 +32,8 @@ python -m unittest -v
 
 The tests launch a real stdio MCP adapter against temporary profiles. They check that an agent can flag a conversation and cannot reopen it. They also cover persistent budgets, path validation and optional idea-space binding. Registration tests use a local mock homeserver. No external accounts are created.
 
+**[Use a standalone assistant without Aimparency](REGISTRATION.md#standalone-assistants)**
+
 **[Register idea spaces with one admin-issued token](REGISTRATION.md)**
 
 **[Run the two-space Matrix walkthrough →](SETUP.md)**

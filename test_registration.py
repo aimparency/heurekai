@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
@@ -64,6 +64,20 @@ class Registration(unittest.IsolatedAsyncioTestCase):
                 "device_id": "test",
             }
         )
+
+    async def test_standalone_profile(self):
+        with (
+            patch.object(h, "client") as client,
+            patch.object(h, "sync", new_callable=AsyncMock) as sync,
+            patch.object(h, "space_ref", side_effect=AssertionError),
+        ):
+            client.return_value.__aenter__.return_value = (object(), {})
+            await h.main(["register-profile", "assistant"])
+            sync.assert_awaited_once()
+        data = h.load("assistant")
+        self.assertNotIn("binding", data)
+        self.assertEqual(data["user"], "@heurekai-assistant:example.org")
+        self.assertEqual(self.used, 1)
 
     async def test_server_limit(self):
         self.assertNotIn(b"private-grant", h.grant_path().read_bytes())

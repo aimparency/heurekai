@@ -552,7 +552,11 @@ def bind(name, path):
 
 
 async def register_space(name, path):
-    await provision(name, grant(), space_ref(path))
+    await register_profile(name, space_ref(path))
+
+
+async def register_profile(name, binding=None):
+    await provision(name, grant(), binding)
     try:
         async with client(name) as (c, d):
             await sync(name, c, d)
@@ -626,6 +630,7 @@ async def main(args):
         print("""Heurekai | owner console
   init
   token-set | token-forget        manage this homeserver's registration token
+  register-profile NAME           standalone identity with saved token
   register-space NAME DIRECTORY   register, bind and bootstrap with saved token
   allow-registration DIRECTORY    enable one Aimparency registration for 5 minutes
   register NAME                   read a one-off registration token from stdin
@@ -643,6 +648,7 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
     if op in (
         "token-set",
         "token-forget",
+        "register-profile",
         "register-space",
         "allow-registration",
         "bootstrap",
@@ -668,6 +674,9 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
         )
     elif op == "token-forget":
         grant_path().unlink(missing_ok=True)
+    elif op == "register-profile":
+        (name,) = rest
+        await register_profile(name)
     elif op == "register-space":
         await register_space(*rest)
     elif op == "allow-registration":

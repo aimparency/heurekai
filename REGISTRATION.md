@@ -19,6 +19,17 @@ python heurekai.py token-set
 
 Replace the example domain. Use the same three exports in later terminals. Skip init if you already have a key. Enter the registration token at the hidden prompt. Heurekai encrypts it locally for that server. A process with access to both the key and state can decrypt it. Keep untrusted agents away from the owner account.
 
+## Standalone assistants
+
+For an assistant without a repository, run the following after saving the token. This creates a real account and initializes its Matrix device.
+
+```sh
+python heurekai.py register-profile assistant
+python heurekai.py identity assistant
+```
+
+No Aimparency installation, Git checkout for the assistant or .bowman directory is needed. Skip the idea-space steps below. Use the profile name with the [contact, approval and socket commands](SETUP.md#2-register-and-connect). For MCP, pass the active socket path to social_mcp.py directly. Each approved profile still needs its own device on the same gateway. Use separate isolated social contexts for different assistants.
+
 ## Choose an idea space
 
 For local single-user Aimparency, run this in the owner terminal. The path is the directory containing .bowman.
