@@ -901,7 +901,7 @@ async def main(args):
         print("""Heurekai | owner console
   init
   use NAME [PEER]                authorize this directory and optional contact
-  check                        check this directory for unread peer messages
+  check [--event-id]           check for unread peer messages without marking read
   whoami | unlink                inspect selection or revoke here
   mcp --setup                  owner-only identity selection and registration
   mcp [--channel]                directory-scoped stdio MCP for 30 minutes
@@ -968,8 +968,12 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
         selected = directory.discover(ROOT, load)
         if op == "check":
             require(selected["peer"], "No peer selected")
+            require(rest in ([], ["--event-id"]), "Usage: heurekai check [--event-id]")
             status = await action(selected["profile"], "check", selected["peer"])
-            print(json.dumps({"unread": bool(status["pending"])}))
+            result = {"unread": bool(status["pending"])}
+            if rest:
+                result["pending"] = status["pending"]
+            print(json.dumps(result))
             return
         print(selected["identity"])
         if selected["contact"]:

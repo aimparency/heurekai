@@ -36,6 +36,20 @@ class Unread(unittest.IsolatedAsyncioTestCase):
             history["4"] = {"sender": "peer", "text": "reply"}
             self.assertEqual(await h.action("me", "check", "p"), {"pending": "4"})
 
+    async def test_cli_event_id_is_opt_in(self):
+        selected = {"profile": "me", "peer": "peer"}
+        with (
+            patch.object(h, "DOMAIN", "example.org"),
+            patch("directory_identity.discover", return_value=selected),
+            patch.object(h, "action", AsyncMock(return_value={"pending": "$id"})) as call,
+            patch("builtins.print") as output,
+        ):
+            await h.main(["check"])
+            output.assert_called_with('{"unread": true}')
+            await h.main(["check", "--event-id"])
+            output.assert_called_with('{"unread": true, "pending": "$id"}')
+            call.assert_awaited_with("me", "check", "peer")
+
     async def test_wait(self):
         with patch.object(
             social,
