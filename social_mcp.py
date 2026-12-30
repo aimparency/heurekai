@@ -30,15 +30,7 @@ def paired(path):
     return config / "active.sock", {k: data[k] for k in ("identity", "peer")}
 
 
-def validate():
-    pass
-
-
 async def call(op, text=""):
-    try:
-        validate()
-    except (OSError, ValueError, KeyError):
-        return {"error": "Directory binding unavailable. Reconnect."}
     request = {"op": op, "text": text}
     socket = sys.argv[1]
     if socket == "--space":

@@ -94,6 +94,35 @@ class Safety(unittest.IsolatedAsyncioTestCase):
                 await h.action("a", "send", "b", "blocked")
             self.assertEqual(matrix.room_send.await_count, 7)
 
+    async def test_standalone_socket_still_expires(self):
+        sock = h.ROOT / "socket"
+        with patch.object(h.asyncio, "sleep", AsyncMock()) as deadline:
+            await h.serve("a", "b", sock, os.getuid(), quiet=True)
+            deadline.assert_awaited_once_with(1800)
+        self.assertFalse(sock.exists())
+
+    async def test_queued_requests_recheck_directory_authorization(self):
+        entered, release = asyncio.Event(), asyncio.Event()
+        allowed = True
+
+        async def hold(*args):
+            entered.set()
+            await release.wait()
+            return "ok"
+
+        request = h.social_gateway("a", "b", lambda: h.require(allowed, "revoked"))
+        with patch.object(h, "action", AsyncMock(side_effect=hold)) as action:
+            first = asyncio.create_task(request({"op": "check"}))
+            await asyncio.wait_for(entered.wait(), 2)
+            queued = asyncio.create_task(request({"op": "send", "text": "test"}))
+            await asyncio.sleep(0)
+            allowed = False
+            release.set()
+            self.assertEqual(await first, {"ok": "ok"})
+            self.assertIn("error", await queued)
+            action.assert_awaited_once()
+        self.assertIn("error", await request({"op": "approve-resume"}))
+
     async def test_mcp(self):
         sock = h.ROOT / "socket"
         server = asyncio.create_task(h.serve("a", "b", sock, os.getuid()))

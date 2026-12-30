@@ -76,6 +76,31 @@ class LaptopReconnect(unittest.IsolatedAsyncioTestCase):
 
             yield call
 
+    async def test_stdio_outlives_socket_deadline_and_respects_unlink(self):
+        await self.owner("use", self.garden)
+        # Accelerate only the standalone gateway's 30-minute sleep in the child.
+        self.cli = ["-I", "-c", """
+import asyncio, runpy, sys
+from pathlib import Path
+original = asyncio.sleep
+async def accelerated(delay, *args, **kwargs):
+    return await original(0.1 if delay == 1800 else delay, *args, **kwargs)
+asyncio.sleep = accelerated
+sys.argv.pop(0)
+sys.path.insert(0, str(Path(sys.argv[0]).parent))
+runpy.run_path(sys.argv[0], run_name="__main__")
+""", self.cli[-1]]
+        async with self.connect() as call:
+            await asyncio.sleep(0.3)
+            self.assertEqual((await call("social_identity"))["ok"]["peer"], self.garden)
+            proc = await asyncio.create_subprocess_exec(
+                sys.executable, *self.cli, "unlink", env=self.env, cwd=self.workspace,
+                stdout=asyncio.subprocess.DEVNULL,
+            )
+            self.assertEqual(await asyncio.wait_for(proc.wait(), 10), 0)
+            for tool in ("social_identity", "social_relationship", "social_wait"):
+                self.assertIn("error", await call(tool))
+
     async def test_old_session_loses_access_and_new_one_sees_only_selected_brief(self):
         await self.owner("set-context", self.garden, "only planting dates")
         await self.owner("set-context", self.kitchen, "only recipes")

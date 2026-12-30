@@ -1,0 +1,24 @@
+{
+  "id": "c189600c-f120-46c6-b6aa-72ccc71b19cc",
+  "text": "Keep directory MCP available for the lifetime of its attached stdio client",
+  "description": "The directory adapter shares a hard 1800-second timeout with the separately exposed gateway. Codex can retain dead tools after the private gateway exits. Test an attached client across simulated expiry and revocation. Leave owner-started standalone sockets time limited.",
+  "archived": false,
+  "color": "#662d66",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "Accelerated a temporary gateway’s 1800-second timer to 100ms. Before the fix a real stdio client raised Connection closed. Afterward the same client returned identity, then rejected identity, relationship and wait after unlink. 41 tests passed including standalone expiry and queued revocation.",
+    "date": 1798615272560
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

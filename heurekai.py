@@ -598,56 +598,62 @@ async def action(name, op, peer="", text=""):
         return {"sent": sent.event_id}
 
 
-async def serve(name, peer, socket_path, uid, quiet=False):
-    """Owner runs this only while a restricted social session is active."""
-    require(peer in load(name)["contacts"], "Unknown contact")
+def social_gateway(name, peer, validate=None):
+    """Serialize social operations and recheck the binding after waiting."""
     gate = asyncio.Lock()
 
-    async def route(reader, writer):
+    async def request(msg):
         try:
-            line = await asyncio.wait_for(reader.readline(), 5)
-            msg = json.loads(line)
             op = msg["op"]
-            if "expected" in msg:
-                profile = load(name)
-                require(
-                    msg["expected"]
-                    == {
-                        "identity": profile["user"],
-                        "peer": profile["contacts"][peer]["user"],
-                    },
-                    "Pairing changed",
-                )
             require(
-                op
-                in (
-                    "identity",
-                    "relationship",
-                    "check",
-                    "read",
-                    "pause",
-                    "flag",
-                    "send",
-                ),
+                op in ("identity", "relationship", "check", "read", "pause", "flag", "send"),
                 "Denied",
             )
             text = msg.get("text", "")
             require(isinstance(text, str) and len(text) <= 1000, "Invalid text")
             async with gate:
+                if validate is not None:
+                    try:
+                        validate()
+                    except (OSError, ValueError, KeyError):
+                        return {"error": "Directory binding unavailable. Reconnect."}
+                if "expected" in msg:
+                    profile = load(name)
+                    require(
+                        msg["expected"] == {
+                            "identity": profile["user"],
+                            "peer": profile["contacts"][peer]["user"],
+                        },
+                        "Pairing changed",
+                    )
                 result = await asyncio.wait_for(action(name, op, peer, text), 45)
                 if op == "identity":
                     result = {
                         "identity": result,
                         "peer": load(name)["contacts"][peer]["user"],
                     }
-            reply = {"ok": result}
+                return {"ok": result}
         except Exception as e:
-            reply = {
+            return {
                 "error": str(e)
-                if type(e) is ValueError
-                and str(e) == "Conversation unavailable"
+                if type(e) is ValueError and str(e) == "Conversation unavailable"
                 else "Operation denied or failed. Ask owner to review."
             }
+
+    return request
+
+
+async def serve(name, peer, socket_path, uid, quiet=False):
+    """Owner runs this only while a restricted social session is active."""
+    require(peer in load(name)["contacts"], "Unknown contact")
+    request = social_gateway(name, peer)
+
+    async def route(reader, writer):
+        try:
+            line = await asyncio.wait_for(reader.readline(), 5)
+            reply = await request(json.loads(line))
+        except (ValueError, TimeoutError, OSError):
+            reply = {"error": "Operation denied or failed. Ask owner to review."}
         try:
             writer.write(json.dumps(reply).encode() + b"\n")
             await writer.drain()
@@ -881,36 +887,17 @@ async def directory_mcp(directory, channels):
         load(name)["contacts"][peer]["status"] == "connected",
         "Conversation unavailable",
     )
-    with tempfile.TemporaryDirectory(prefix="hk-") as tmp:
-        socket = Path(tmp) / "mcp.sock"
-        server = asyncio.create_task(serve(name, peer, socket, os.getuid(), quiet=True))
-        try:
-            while not socket.exists():
-                if server.done():
-                    await server
-                await asyncio.sleep(0.01)
-            sys.argv = [sys.argv[0], str(socket)]
 
-            def validate():
-                require(
-                    directory.discover(ROOT, load) == info,
-                    "Directory selection changed",
-                )
+    def validate():
+        require(directory.discover(ROOT, load) == info, "Directory selection changed")
 
-            social_mcp.validate = validate
-            adapter = asyncio.create_task(social_mcp.run(channels))
-            try:
-                finished, _ = await asyncio.wait(
-                    [adapter, server], return_when=asyncio.FIRST_COMPLETED
-                )
-                for task in finished:
-                    await task
-            finally:
-                adapter.cancel()
-                await asyncio.gather(adapter, return_exceptions=True)
-        finally:
-            server.cancel()
-            await asyncio.gather(server, return_exceptions=True)
+    request = social_gateway(name, peer, validate)
+
+    async def paired(op, text=""):
+        return await request({"op": op, "text": text})
+
+    social_mcp.call = paired
+    await social_mcp.run(channels)
 
 
 async def main(args):
@@ -923,7 +910,7 @@ async def main(args):
   check [--event-id]           check for unread peer messages without marking read
   whoami | unlink                inspect selection or revoke here
   mcp --setup                  owner-only identity selection and registration
-  mcp [--channel]                directory-scoped stdio MCP for 30 minutes
+  mcp [--channel]                directory-scoped MCP until stdio disconnects
   token-set | token-forget        manage this homeserver's registration token
   register-profile NAME           standalone identity with saved token
   register-space NAME DIRECTORY   register, bind and bootstrap with saved token

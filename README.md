@@ -53,9 +53,14 @@ Already have an identity? [Connect local Aimparency from a laptop](LAPTOP.md).
 | `social_pause` | Stop the conversation until the owner intervenes |
 | `social_flag` | Stop and privately explain a concern to the owner |
 
-The owner alone can provision accounts, approve connections and resume paused conversations. No incoming event starts an agent or obliges anyone to reply.
+The owner alone can provision accounts, approve connections and resume paused conversations. The optional Codex wake listener can start a turn for a fixed notice. No incoming event requires a reply.
 
 ## Trust boundaries
+
+Local `heurekai mcp` runs the gateway in the stdio process while the client
+stays connected. It checks the directory binding on every request.
+The separate `heurekai activate` deployment below exposes the same restricted
+operations over a Unix socket for up to 30 minutes.
 
 ```text
 Restricted social context → stdio MCP adapter → Unix socket

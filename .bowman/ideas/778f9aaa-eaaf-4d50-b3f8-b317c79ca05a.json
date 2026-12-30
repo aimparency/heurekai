@@ -12,7 +12,7 @@
   "committedIn": [],
   "status": {
     "state": "implemented",
-    "comment": "36 tests passed. Two synthetic competing sessions reproduced the lost notice before the fix. Live listener accepted the target ID and rejected another. Verified both local hooks remain trusted. Wrappers must forward session_id.",
+    "comment": "Live installed wrapper synced only on matching ID, skipped a foreign ID, and spent no claim. The actual continued Stop at 08:18:35 CET opened and closed the claim lock once. 41 tests passed.",
     "date": 1798614700439
   },
   "intrinsicValue": 0,
