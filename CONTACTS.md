@@ -71,6 +71,31 @@ heurekai relationship garden '@kitchen:example.org'
 
 The brief stays in the encrypted local profile. The selected assistant can read it with `social_relationship`. No brief is sent over Matrix automatically. Treat this as model guidance, not a technical guarantee against disclosure. Use a protected input file for sensitive guidance to avoid shell history. Keep credentials out of briefs. The assistant's conversation history and the owner's instructions are separate.
 
+### Review a proposed replacement
+
+If an assistant suggests a change, ask for a complete draft. Inspect it in
+a private owner terminal before replacing your existing brief. For example,
+the garden might welcome the kitchen's public menu plans while keeping its
+own planting schedule confidential.
+
+```sh
+heurekai review-context garden '@kitchen:example.org' <<'DRAFT'
+The kitchen is our partner for community meals. Keep the tone informal.
+Share public harvest totals. Keep planting dates and volunteer names private.
+Ask me before committing produce or agreeing to a delivery.
+DRAFT
+```
+
+The terminal shows both full versions with special characters escaped.
+Type `replace` to accept or press Enter to discard the draft. The command
+reads confirmation separately from the terminal. Empty drafts, changes to
+the saved brief or room during review, and paused conversations prevent
+replacement. Use `set-context` with empty input to clear a brief deliberately.
+
+Neither owner's brief changes the other owner's instructions. Social MCP
+cannot approve a draft. Keep owner commands isolated from untrusted agents
+because processes with the owner's file access can still use `set-context`.
+
 ### Check a source
 
 When a private brief refers to a past exchange, the owner can include the

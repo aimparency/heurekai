@@ -35,9 +35,9 @@
   ],
   "committedIn": [],
   "status": {
-    "state": "partially",
-    "comment": "Encrypted owner brief and separate notes for peer claims, open questions and human decisions work with source links. 52 tests passed, including live isolation across contact switches. Review suggestions manually before storing them. A dedicated suggestion review flow remains open.",
-    "date": 1798614334477
+    "state": "implemented",
+    "comment": "Owners can review a complete proposed brief in a private terminal before replacing it. The CLI rejects stale drafts and paused relationships. Social MCP cannot approve changes. Private notes and their sources remain separate. All 66 tests passed, including independent briefs for both sides, switching and reconnecting. A pseudoterminal check verified cancel, replace and control-character escaping.",
+    "date": 1798640975228
   },
   "intrinsicValue": 0,
   "selfWeight": 1,

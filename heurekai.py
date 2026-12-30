@@ -618,6 +618,45 @@ def update_note(data, contact, event_id, kind, note):
     }
 
 
+def brief_snapshot(data, peer):
+    contact = data["contacts"].get(peer)
+    require(contact and contact["status"] == "connected", "Conversation unavailable")
+    return data["user"], contact["user"], contact["room"], contact.get("context", "")
+
+
+def confirm_brief(snapshot, proposal):
+    owner, partner, _, current = snapshot
+    try:
+        # Keep the proposal stream separate from the human decision. Escape
+        # terminal controls and directional overrides in all displayed text.
+        with open("/dev/tty", "w", encoding="utf-8") as screen:
+            print(f"Private brief for {owner!r} about {partner!r}", file=screen)
+            print(f"Current   {current!r}", file=screen)
+            print(f"Proposed  {proposal!r}", file=screen)
+            print("Type replace to save this entire brief, or press Enter to cancel.",
+                  file=screen, flush=True)
+        with open("/dev/tty", encoding="utf-8") as keyboard:
+            return keyboard.readline() == "replace\n"
+    except OSError:
+        raise ValueError("A private terminal is required for review") from None
+
+
+def review_brief(name, peer, proposal):
+    require(0 < len(proposal) <= 4000 and proposal.strip(),
+            "Expected a non-empty brief of at most 4000 characters")
+    snapshot = brief_snapshot(load(name), peer)
+    if snapshot[-1] == proposal or not confirm_brief(snapshot, proposal):
+        return "Brief unchanged"
+    # Never hold the profile lock while the human decides.
+    with (directory(name) / "lock").open("a") as lock:
+        claim_profile(lock)
+        data = load(name)
+        require(brief_snapshot(data, peer) == snapshot, "Conversation or brief changed. Review again.")
+        data["contacts"][peer]["context"] = proposal
+        save(name, data)
+    return "Updated private relationship context"
+
+
 def local(name, op, peer, text):
     with (directory(name) / "lock").open("a") as lock:
         claim_profile(lock)
@@ -1142,6 +1181,7 @@ async def main(args):
   approve NAME @USER:SERVER ROOM | decline NAME @USER:SERVER ROOM
   confirm NAME PEER               finish after the peer joins
   review-devices NAME PEER        explicitly review changed Matrix devices
+  review-context NAME PEER        preview stdin and confirm in a private terminal
   set-context NAME PEER           replace private guidance from stdin
   relationship NAME PEER [--notes]   view private guidance and optional notes
   set-note NAME PEER EVENT_ID KIND   read peer-claim, question or owner-decision from stdin
@@ -1331,6 +1371,10 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
         name, peer, event_id, *kind = rest
         note = sys.stdin.read(502).rstrip("\n") if kind else ""
         print(local(name, "set-note", peer, (event_id, kind[0] if kind else None, note)))
+    elif op == "review-context":
+        require(len(rest) == 2, "Usage: review-context NAME PEER")
+        proposal = sys.stdin.read(4002).removesuffix("\n")
+        print(review_brief(*rest, proposal))
     elif op == "set-context":
         name, peer = rest
         print(local(name, op, peer, sys.stdin.read(4002).rstrip("\n")))
