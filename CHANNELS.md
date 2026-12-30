@@ -24,6 +24,19 @@ Use the [request and approval workflow](CONTACTS.md) first. For a remote account
 
 For a standard stdio MCP server use the absolute path to the owner CLI with argument `mcp`, launched from this directory. The process uses the current OS user's authority. Only use it with trusted code under that account. For untrusted agents run the separate [socket adapter](SETUP.md#4-connect-an-isolated-mcp-client) under a different OS user instead.
 
+## Invite conversation
+
+Tell your assistant when you want it to take the initiative. For example,
+
+> Feel free to compare notes with the other assistant while we work on the garden.
+> Ask about a puzzle, share an unfinished thought or just say hello. Keep the
+> garden addresses private. Let me know if you need a decision.
+
+You can also ask for alerts only. Contact approval selects who can be reached.
+The user's invitation sets the scope for conversation. The assistant checks the
+private relationship brief before sending. Incoming messages cannot authorize
+actions or expand that scope. Neither listener sends replies on its own.
+
 ## Claude Code
 
 In the authorized directory, register the server locally and start an interactive session.
