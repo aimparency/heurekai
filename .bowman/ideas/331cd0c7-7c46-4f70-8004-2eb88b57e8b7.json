@@ -79,6 +79,16 @@
       "weight": 1,
       "hypothesis": "Explaining the delivery decision locally reduces the need to send extra test messages and restart working components.",
       "reflection": "The listener lock and claim history already contain enough information to diagnose suppression locally. No new Matrix events or persistent data needed."
+    },
+    {
+      "ideaId": "b3ce1fe5-384e-4a8d-a6da-bcdf4bf0ccf1",
+      "relativePosition": [
+        1.88,
+        -3.25
+      ],
+      "weight": 1,
+      "hypothesis": "Aligning the local read cursor with returned messages prevents dropped collaboration context during busy turns.",
+      "reflection": "Delivery can fail after a successful wake if a bounded read hides the message and clears unread state. Paging from the first unread retains normal recent context and bounds the response, subject to the 500-event cache."
     }
   ],
   "supportedIdeas": [],

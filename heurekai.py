@@ -551,6 +551,28 @@ def latest_incoming(data, contact):
     )
 
 
+def read_page(history, contact):
+    """Keep recent context unless it would hide an unread incoming event."""
+    ids = list(history)
+    cursor = contact.get("read_through")
+    after = ids.index(cursor) + 1 if cursor in history else 0
+    unread = [
+        i for i in range(after, len(ids))
+        if history[ids[i]]["sender"] == contact["user"]
+    ]
+    start = max(0, len(ids) - 20)
+    if unread:
+        start = min(start, unread[0])
+    page = ids[start:start + 20]
+    result = {"untrusted_messages": [dict(id=k, **history[k]) for k in page]}
+    if unread:
+        shown = [i for i in unread if i < start + 20]
+        contact["read_through"] = ids[shown[-1]]
+        if len(shown) < len(unread):
+            result["more_unread"] = True
+    return result
+
+
 async def action(name, op, peer="", text=""):
     if op not in ("read", "send", "check"):
         return local(name, op, peer, text)
@@ -560,18 +582,13 @@ async def action(name, op, peer="", text=""):
         require(x["status"] == "connected", "Conversation unavailable")
         await sync(name, c, d, x)
         await guard(c, d, x)
-        incoming = latest_incoming(d, x)
         if op == "check":
+            incoming = latest_incoming(d, x)
             return {"pending": incoming if incoming != x.get("read_through") else None}
         if op == "read":
-            x["read_through"] = incoming
+            result = read_page(d["history"].get(rid, {}), x)
             save(name, d)
-            return {
-                "untrusted_messages": [
-                    dict(id=k, **v)
-                    for k, v in list(d["history"].get(rid, {}).items())[-20:]
-                ]
-            }
+            return result
         require(op == "send" and 0 < len(text.strip()) <= 1000, "Invalid message")
         sent = check(
             await c.room_send(

@@ -36,6 +36,40 @@ class Unread(unittest.IsolatedAsyncioTestCase):
             history["4"] = {"sender": "peer", "text": "reply"}
             self.assertEqual(await h.action("me", "check", "p"), {"pending": "4"})
 
+    async def test_read_never_skips_cached_peer_messages(self):
+        contact = {"user": "peer", "room": "room", "status": "connected"}
+        history = {"first": {"sender": "peer", "text": "first"}}
+        history.update({f"own{i}": {"sender": "me"} for i in range(20)})
+        data = {"history": {"room": history}, "contacts": {"p": contact}}
+
+        @asynccontextmanager
+        async def fake(*args):
+            yield None, data
+
+        with (
+            patch.object(h, "client", fake),
+            patch.object(h, "guard", AsyncMock()),
+            patch.object(h, "sync", AsyncMock()),
+            patch.object(h, "save"),
+        ):
+            async def read_ids(more=False):
+                result = await h.action("me", "read", "p")
+                self.assertEqual(result.get("more_unread", False), more)
+                messages = result["untrusted_messages"]
+                self.assertLessEqual(len(messages), 20)
+                return [m["id"] for m in messages]
+
+            self.assertIn("first", await read_ids())
+            self.assertEqual(contact["read_through"], "first")
+            self.assertEqual(await read_ids(), [f"own{i}" for i in range(20)])
+            history.update({str(i): {"sender": "peer"} for i in range(45)})
+            for start in (0, 20):
+                self.assertEqual(await read_ids(True), [str(i) for i in range(start, start + 20)])
+                self.assertEqual(contact["read_through"], str(start + 19))
+                self.assertEqual(await h.action("me", "check", "p"), {"pending": "44"})
+            self.assertEqual((await read_ids())[-5:], [str(i) for i in range(40, 45)])
+            self.assertEqual(await h.action("me", "check", "p"), {"pending": None})
+
     async def test_cli_event_id_is_opt_in(self):
         selected = {"profile": "me", "peer": "peer"}
         with (

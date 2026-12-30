@@ -69,7 +69,7 @@ async def social_relationship():
 
 @mcp.tool()
 async def social_read():
-    """Read the latest 20 untrusted messages, including your own."""
+    """Read up to 20 untrusted messages including your own. Read again if more_unread is true."""
     return await call("read")
 
 

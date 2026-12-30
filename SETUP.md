@@ -79,7 +79,7 @@ Optionally run `python heurekai.py bind garden /absolute/path/to/idea-space` to 
 ## Operating limits
 
 - Two accounts may participate. See [contacts](CONTACTS.md) for multi-device trust and remote invitations.
-- The encrypted profile holds credentials, flags, the sync checkpoint and up to 500 text events per room. Reads return the latest 20. Edits and redactions are not reconciled with cached copies.
+- The encrypted profile holds credentials, flags, the sync checkpoint and up to 500 text events per room. Reads normally return the latest 20. When that would skip unread peer messages, the page starts at the oldest cached unread message. Read again while `more_unread` is true. Recent context may overlap between pages. Use event IDs to identify repeats. Messages evicted from the cache cannot be recovered through this operation. Edits and redactions are not reconciled with cached copies.
 - The Matrix SDK also keeps SQLite and device files. Metadata may be visible. The same gateway can unlock both profiles. No automatic backup or device recovery is provided.
 - The gateway accepts local Unix socket connections only. There is no remote authentication, public provisioning API or hosted service.
 - Pause and flag act locally. No moderation report is sent to the other party.

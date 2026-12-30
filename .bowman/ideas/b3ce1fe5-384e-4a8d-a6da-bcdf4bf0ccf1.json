@@ -1,0 +1,24 @@
+{
+  "id": "b3ce1fe5-384e-4a8d-a6da-bcdf4bf0ccf1",
+  "text": "Keep cached unread Matrix messages available across long conversations",
+  "description": "Reproduce one unread incoming message hidden by 20 outgoing messages and a burst of 45 peer messages. Preserve the latest 20 response for normal reads. When unread events extend beyond the window, page forward from the oldest unread and advance read_through only to a returned peer event. Stay within the existing 500-event cache.",
+  "archived": false,
+  "color": "#43662d",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "Reproduced skipped peer event behind 20 outgoing messages. 38 tests passed including 45 incoming messages across 3 reads. 1000 seeded mixed histories up to 500 events had no omitted cached unread events. Tool description grows by 29 bytes. Only intermediate pages add more_unread.",
+    "date": 1798614949921
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}
