@@ -219,6 +219,16 @@
       "weight": 1,
       "hypothesis": "A slow successful Matrix check can guide when to poll again so the wait does not systematically fail on healthy connections.",
       "reflection": "The one-second allowance caused a reproducible timeout on steady slow connections. Measured latency helps schedule checks but cannot guarantee the next one will finish."
+    },
+    {
+      "ideaId": "b8579654-48bd-453a-bcd9-d5547112a4ef",
+      "relativePosition": [
+        -3.71,
+        -0.52
+      ],
+      "weight": 1,
+      "hypothesis": "When selection changes during a check, an explicit switch error is more useful than stale diagnostics.",
+      "reflection": "A correct identity lookup before sync can become stale before the response. Validate again before publishing the diagnostics."
     }
   ],
   "supportedIdeas": [],

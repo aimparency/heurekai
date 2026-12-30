@@ -311,7 +311,6 @@ async def watch(
         raise ValueError("Select an approved conversation first")
     if probe:
         marker = marker_for(state, selection)
-        print("Last local notice:", last_notice(marker, match_event))
     check_client = client_guard(client_pid) if client_pid is not None else None
 
     def current_selection():
@@ -346,12 +345,16 @@ async def watch(
             await codex.initialize()
             if probe:
                 validate()
-                print("Thread:", "idle" if await codex.idle(thread_id) else "active")
-                print("Idle listener:", listener_status(marker, thread_id))
+                idle = await codex.idle(thread_id)
                 await codex.verify_mcp(thread_id, selection)
                 validate()
-                print("MCP identity and approved peer match.")
                 result = await action(selection["profile"], "check", selection["peer"], "probe")
+                # A contact switch during Matrix sync invalidates this entire report.
+                validate()
+                print("Last local notice:", last_notice(marker, match_event))
+                print("Thread:", "idle" if idle else "active")
+                print("Idle listener:", listener_status(marker, thread_id))
+                print("MCP identity and approved peer match.")
                 event = result["pending"]
                 print("Unread:", bool(event))
                 if result.get("notifications") == "manual":

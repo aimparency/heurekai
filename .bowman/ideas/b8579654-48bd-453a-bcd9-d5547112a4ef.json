@@ -1,0 +1,24 @@
+{
+  "id": "b8579654-48bd-453a-bcd9-d5547112a4ef",
+  "text": "Discard stale wake diagnostics if the contact changes during a probe",
+  "description": "Recheck the directory after the awaited Matrix operation before reporting the listener, unread status or notification settings. A stale report could send the owner debugging the wrong conversation.",
+  "archived": false,
+  "color": "#662d4c",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "Synthetic switch during Matrix check now raises Directory selection changed without stale output. Live probe matched the current thread and approved pair. Full suite passed including b6cf56f.",
+    "date": 1798641068766
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

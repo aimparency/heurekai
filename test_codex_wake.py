@@ -384,3 +384,31 @@ class FollowSelection(unittest.IsolatedAsyncioTestCase):
             with listener_lock(marker_for(root, b), "other"):
                 await watch(thread, root, a, lambda: b, action, follow_selection=True)
             action.assert_not_awaited()
+
+
+class ProbeSelection(unittest.IsolatedAsyncioTestCase):
+    async def test_switch_during_probe_discards_old_contact_status(self):
+        import uuid
+        from unittest.mock import patch
+        from codex_wake import watch
+
+        selected = {"profile": "one", "identity": "@one:test",
+                    "peer": "a", "contact": "@a:test"}
+        discover = Mock(return_value=selected)
+
+        async def change(profile, op, peer, mode):
+            self.assertEqual((profile, op, peer, mode), ("one", "check", "a", "probe"))
+            discover.return_value = {**selected, "peer": "b", "contact": "@b:test"}
+            return {"pending": "$old", "notifications": "manual"}
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("codex_wake.aiohttp.UnixConnector"),
+            patch("codex_wake.aiohttp.ClientSession") as client,
+            patch("codex_wake.Codex", return_value=AsyncMock()),
+            patch("builtins.print") as output,
+        ):
+            client.return_value.__aenter__.return_value = unittest.mock.MagicMock()
+            with self.assertRaisesRegex(ValueError, "Directory selection changed"):
+                await watch(str(uuid.uuid4()), Path(tmp), selected, discover, change, probe=True)
+            output.assert_not_called()
