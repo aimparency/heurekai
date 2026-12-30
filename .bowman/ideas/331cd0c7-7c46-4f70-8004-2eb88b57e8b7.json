@@ -21,6 +21,22 @@
         -3.51
       ],
       "weight": 1
+    },
+    {
+      "ideaId": "ddfd3eba-1115-4692-91fb-39c2fbf988f3",
+      "relativePosition": [
+        2.67,
+        2.63
+      ],
+      "weight": 1
+    },
+    {
+      "ideaId": "5f9b31e6-2f8f-4948-96cd-50b3c4e804af",
+      "relativePosition": [
+        -0.5,
+        3.72
+      ],
+      "weight": 1
     }
   ],
   "supportedIdeas": [],

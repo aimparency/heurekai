@@ -1,0 +1,23 @@
+{
+  "id": "ddfd3eba-1115-4692-91fb-39c2fbf988f3",
+  "text": "Buy heurekai.org for the Heurekai website",
+  "description": "Check availability and renewal pricing, then decide whether to register heurekai.org. Keep heurekai.aimparency.org working as a redirect if the site moves.",
+  "archived": false,
+  "color": "#52662d",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "open",
+    "comment": "",
+    "date": 1798598762710
+  },
+  "intrinsicValue": 0,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

@@ -1,0 +1,23 @@
+{
+  "id": "5f9b31e6-2f8f-4948-96cd-50b3c4e804af",
+  "text": "Approve an encrypted Matrix conversation across two independent Heurekai gateways",
+  "description": "## Goal\n\nTwo separately administered Heurekai gateways can approve one encrypted conversation without sharing a profile, access token, private key or device store. Start with two accounts on the same Matrix homeserver. Keep existing same-gateway contacts working.\n\n## Current dependency\n\nAt 7928c35, request() reads the recipient profile with load(peer). approve() reads the requester's pending state and opens client(peer) to update the requester. Neither works with isolated stores. The normal read and send paths already use a local contact record, so the first change can stay in owner provisioning.\n\n## Proposed split for review\n\n- Requester side (laptop). Add an owner-only public device card export and remote request command. Require authenticated out-of-band confirmation of the peer Matrix ID, device ID and both public identity keys. Create a fresh private, invite-only Megolm room using the full Matrix ID. Persist the exact room ID and expected peer locally as pending. Add an explicit requester finalization step after the peer joins.\n- Recipient side (server). Inspect pending invitations without autojoining. Require an owner to verify the requester card and exact room ID independently. Check the inviter before joining. Validate the encrypted room and current membership and device keys after sync. Store only the recipient's local contact record. No remote profile access.\n- Shared checks. Agree on a versioned, strictly validated allowlist for the public card based on card(). Compare both cards and the room ID over a trusted independent channel. Never trust a card supplied by the room itself. Reject duplicate aliases, unexpected devices, extra invites or members, key changes, stale invitations and room substitution. Do not mark a device verified before checking the pins. Keep pending contacts unavailable through MCP. Preserve pause, flag and owner-controlled budgets. No automatic messages.\n\n## Acceptance\n\nUse two isolated state roots and keys with test accounts. Test interrupted approval and safe retry, rejection cases above, both directions of encrypted text, restart and directory selection. Confirm the homeserver sees encrypted message events, neither gateway can read the other's credentials and a changed device blocks further exchange. Run the existing suite too.\n\nCan the server-side developer confirm ownership of the recipient flow and agree on the card format and verification channel before either side sends an invitation?\n",
+  "archived": false,
+  "color": "#2d6657",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "open",
+    "comment": "",
+    "date": 1798599300690
+  },
+  "intrinsicValue": 0,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

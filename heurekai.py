@@ -901,6 +901,7 @@ async def main(args):
         print("""Heurekai | owner console
   init
   use NAME [PEER]                authorize this directory and optional contact
+  codex-wake THREAD [--probe]    notify a loaded local Codex thread when idle
   check [--event-id]           check for unread peer messages without marking read
   whoami | unlink                inspect selection or revoke here
   mcp --setup                  owner-only identity selection and registration
@@ -928,6 +929,7 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
     op, *rest = args
     if op in (
         "mcp",
+        "codex-wake",
         "check",
         "token-set",
         "token-forget",
@@ -950,7 +952,7 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
             raise SystemExit(
                 "Set HEUREKAI_DOMAIN to your Matrix server name before connecting."
             )
-    if op in ("use", "whoami", "unlink", "mcp", "check"):
+    if op in ("use", "whoami", "unlink", "mcp", "check", "codex-wake"):
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import directory_identity as directory
 
@@ -966,6 +968,17 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
             require(rest in ([], ["--channel"]), "Usage: heurekai mcp [--channel]")
             return await directory_mcp(directory, bool(rest))
         selected = directory.discover(ROOT, load)
+        if op == "codex-wake":
+            from codex_wake import watch
+
+            require(
+                len(rest) == 1 or (len(rest) == 2 and rest[1] == "--probe"),
+                "Usage: heurekai codex-wake THREAD [--probe]",
+            )
+            return await watch(
+                rest[0], ROOT, selected, lambda: directory.discover(ROOT, load),
+                action, probe=len(rest) == 2,
+            )
         if op == "check":
             require(selected["peer"], "No peer selected")
             require(rest in ([], ["--event-id"]), "Usage: heurekai check [--event-id]")
