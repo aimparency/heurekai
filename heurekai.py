@@ -3,6 +3,7 @@
 import asyncio
 import fcntl
 import getpass
+import hashlib
 import json
 import logging
 import os
@@ -1121,9 +1122,23 @@ async def setup_mcp(bindings):
     await setup.run_stdio_async()
 
 
+def directory_version():
+    """Compare local directory MCP sources without relying on Git or launcher metadata."""
+    digest = hashlib.sha256()
+    for module in ("heurekai.py", "directory_identity.py", "social_mcp.py"):
+        try:
+            source = Path(__file__).resolve().with_name(module).read_bytes()
+        except OSError:
+            return None
+        digest.update(len(source).to_bytes(8, "big"))
+        digest.update(source)
+    return digest.hexdigest()[:16]
+
+
 def directory_session(directory):
     """Follow owner selections within one identity, never retarget queued work."""
     gate = asyncio.Lock()
+    version = directory_version()
     identity = first = None
     switched = False
 
@@ -1150,7 +1165,10 @@ def directory_session(directory):
         try:
             info = selection()
             if op == "identity":
-                return {"ok": {"identity": info["identity"], "peer": info["contact"]}}
+                pair = {"identity": info["identity"], "peer": info["contact"]}
+                if text == "version":
+                    pair["directory_version"] = version
+                return {"ok": pair}
             automatic = op == "check" and text == "automatic"
             if not info["peer"]:
                 if automatic:
@@ -1186,6 +1204,7 @@ async def directory_mcp(directory, channels):
 async def main(args):
     if not args or args[0] in ("--help", "-h"):
         print("""Heurekai | owner console
+  version                        show the local directory MCP source fingerprint
   init
   use NAME [PEER]                authorize this directory and optional contact
   codex-wake THREAD [--probe [--match-event] | --follow-selection] [--client-pid PID]
@@ -1221,6 +1240,12 @@ async def main(args):
 Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""")
         return
     op, *rest = args
+    if op in ("version", "--version"):
+        require(not rest, "Usage: heurekai version")
+        version = directory_version()
+        require(version, "Directory MCP source unavailable. Check your installation.")
+        print(version)
+        return
     if op in (
         "mcp",
         "codex-wake",

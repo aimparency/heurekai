@@ -63,8 +63,10 @@ async def call(op, text="", peer=None):
 
 
 @mcp.tool()
-async def social_identity():
-    """Show this idea space and the one approved conversation."""
+async def social_identity(include_version: bool = False):
+    """Show the approved pair. Optionally compare directory_version with heurekai version."""
+    if include_version:
+        return await call("identity", "version")
     return await call("identity")
 
 

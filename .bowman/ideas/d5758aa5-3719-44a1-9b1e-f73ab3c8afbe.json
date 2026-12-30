@@ -1,0 +1,24 @@
+{
+  "id": "d5758aa5-3719-44a1-9b1e-f73ab3c8afbe",
+  "text": "Compare the running directory MCP with the installed Heurekai source after an upgrade",
+  "description": "A successful identity check can come from an older MCP process. Compare a short fingerprint of the installed runtime source against a snapshot taken at directory MCP startup. Keep normal identity results unchanged and omit paths, credentials, revision environment variables and conversation data. Verify using a temporary copy changed while stdio is running.",
+  "archived": false,
+  "color": "#6b3437",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "0704bdfa-c83c-4a53-9d17-5f8506df31ad"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "heurekai version and social_identity(include_version=true) compare the three directory MCP source files. A temporary install with a real stdio client detected a changed file while the old process remained connected. The next process matched the new source. Default identity output stayed unchanged. 71 tests passed.",
+    "date": 1798641217329
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -78,6 +79,39 @@ class LaptopReconnect(unittest.IsolatedAsyncioTestCase):
                 return json.loads(reply.content[0].text)
 
             yield call
+
+    async def test_directory_version_tracks_startup_not_later_disk_changes(self):
+        install = self.workspace / "local install"
+        install.mkdir()
+        for module in ("heurekai.py", "directory_identity.py", "social_mcp.py"):
+            shutil.copyfile(Path(__file__).with_name(module), install / module)
+        self.cli = ["-I", str(install / "heurekai.py")]
+        self.env["HEUREKAI_REVISION"] = "unrelated-launcher-marker"
+
+        async def version():
+            proc = await asyncio.create_subprocess_exec(
+                sys.executable, *self.cli, "version", cwd=self.workspace,
+                env={}, stdout=asyncio.subprocess.PIPE,
+            )
+            out, _ = await asyncio.wait_for(proc.communicate(), 10)
+            self.assertEqual(proc.returncode, 0)
+            self.assertRegex(out.strip(), rb"^[0-9a-f]{16}$")
+            return out.decode().strip()
+
+        await self.owner("use", self.garden)
+        before = await version()
+        async with self.connect() as call:
+            normal = (await call("social_identity"))["ok"]
+            self.assertEqual(set(normal), {"identity", "peer"})
+            with (install / "social_mcp.py").open("a") as source:
+                source.write("\n# Simulated upgrade\n")
+            after = await version()
+            self.assertNotEqual(before, after)
+            live = (await call("social_identity", include_version=True))["ok"]
+            self.assertEqual(live, {**normal, "directory_version": before})
+        async with self.connect() as call:
+            live = (await call("social_identity", include_version=True))["ok"]
+            self.assertEqual(live, {**normal, "directory_version": after})
 
     async def test_stdio_outlives_socket_deadline_and_respects_unlink(self):
         await self.owner("use", self.garden)

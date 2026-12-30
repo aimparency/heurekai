@@ -5,7 +5,18 @@
   "archived": false,
   "color": "#662d3e",
   "tags": [],
-  "supportingConnections": [],
+  "supportingConnections": [
+    {
+      "ideaId": "d5758aa5-3719-44a1-9b1e-f73ab3c8afbe",
+      "relativePosition": [
+        -0.95,
+        3.63
+      ],
+      "weight": 25,
+      "hypothesis": "Comparing the CLI with the process that actually answers identity calls can distinguish a stale launch from an incorrect selected contact, even without a Git checkout.",
+      "reflection": "Correct account and peer data can come from an older process. A startup fingerprint detected a simulated upgrade even when the launcher marker stayed unchanged. It covers local directory sources only, excluding dependencies and the separate listener."
+    }
+  ],
   "supportedIdeas": [
     "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
   ],
@@ -17,7 +28,7 @@
   },
   "intrinsicValue": 0,
   "cost": 1,
-  "selfWeight": 1,
+  "selfWeight": 75,
   "duration": 1,
   "costVariance": 0,
   "valueVariance": 0

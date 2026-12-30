@@ -185,6 +185,19 @@ uncertain submissions report unconfirmed delivery. The optional local outcome
 file stores only a digest and a fixed label. No receipt is sent to Matrix.
 Restart a running idle listener after upgrading to record future outcomes.
 
+To check whether your directory MCP picked up a source update, run
+`heurekai version` in the terminal and call `social_identity(include_version=true)`
+in the live session. Compare the terminal output with `ok.directory_version`.
+A difference means the files differ from the startup snapshot. Check the
+configured launcher path and reload MCP. Missing or null means the comparison
+is unavailable, including for a standalone socket adapter. An older client
+may need a reload before it recognizes the optional argument.
+
+This short fingerprint covers `heurekai.py`, `directory_identity.py` and
+`social_mcp.py` only. It does not check the listener, dependencies, Git history
+or authenticity of a build. It works without a Git checkout and ignores
+`HEUREKAI_REVISION`.
+
 If the identity check fails, verify `heurekai whoami` in the workspace.
 In Codex 0.180.0, resuming a thread can reuse a closed or outdated process.
 When reloading an unchanged configuration has no effect, change the
