@@ -435,7 +435,7 @@ async def action(name, op, peer="", text=""):
         return {"sent": sent.event_id}
 
 
-async def serve(name, peer, socket_path, uid):
+async def serve(name, peer, socket_path, uid, quiet=False):
     """Owner runs this only while a restricted social session is active."""
     require(peer in load(name)["contacts"], "Unknown contact")
     gate = asyncio.Lock()
@@ -503,7 +503,8 @@ async def serve(name, peer, socket_path, uid):
     try:
         os.chown(path, int(uid), -1)
         os.chmod(path, 0o600)
-        print("Heurekai active for up to 30 minutes", flush=True)
+        if not quiet:
+            print("Heurekai active for up to 30 minutes", flush=True)
         async with server:
             await asyncio.sleep(1800)
     finally:
@@ -625,10 +626,74 @@ async def allow_registration(path):
             socket.unlink(missing_ok=True)
 
 
+async def directory_mcp(directory, channels):
+    import social_mcp
+
+    info = directory.discover(ROOT, load)
+    name, peer = info["profile"], info["peer"]
+    if not peer:
+        require(
+            not channels,
+            "Choose an approved peer with heurekai use NAME PEER before starting channels",
+        )
+
+        async def unpaired(op, text=""):
+            try:
+                current = directory.discover(ROOT, load)
+            except (OSError, ValueError, KeyError):
+                return {"error": "Directory binding unavailable. Reconnect."}
+            if op == "identity" and current == info:
+                return {"ok": {"identity": info["identity"], "peer": None}}
+            return {
+                "error": "Select an approved peer with heurekai use NAME PEER and reconnect."
+            }
+
+        social_mcp.call = unpaired
+        return await social_mcp.run()
+
+    require(
+        load(name)["contacts"][peer]["status"] == "connected",
+        "Conversation unavailable",
+    )
+    with tempfile.TemporaryDirectory(prefix="hk-") as tmp:
+        socket = Path(tmp) / "mcp.sock"
+        server = asyncio.create_task(serve(name, peer, socket, os.getuid(), quiet=True))
+        try:
+            while not socket.exists():
+                if server.done():
+                    await server
+                await asyncio.sleep(0.01)
+            sys.argv = [sys.argv[0], str(socket)]
+
+            def validate():
+                require(
+                    directory.discover(ROOT, load) == info,
+                    "Directory selection changed",
+                )
+
+            social_mcp.validate = validate
+            adapter = asyncio.create_task(social_mcp.run(channels))
+            try:
+                finished, _ = await asyncio.wait(
+                    [adapter, server], return_when=asyncio.FIRST_COMPLETED
+                )
+                for task in finished:
+                    await task
+            finally:
+                adapter.cancel()
+                await asyncio.gather(adapter, return_exceptions=True)
+        finally:
+            server.cancel()
+            await asyncio.gather(server, return_exceptions=True)
+
+
 async def main(args):
     if not args or args[0] in ("--help", "-h"):
         print("""Heurekai | owner console
   init
+  use NAME [PEER]                authorize this directory and optional contact
+  whoami | unlink                inspect selection or revoke here
+  mcp [--channel]                directory-scoped stdio MCP for 30 minutes
   token-set | token-forget        manage this homeserver's registration token
   register-profile NAME           standalone identity with saved token
   register-space NAME DIRECTORY   register, bind and bootstrap with saved token
@@ -646,6 +711,7 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
         return
     op, *rest = args
     if op in (
+        "mcp",
         "token-set",
         "token-forget",
         "register-profile",
@@ -663,6 +729,24 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
             raise SystemExit(
                 "Set HEUREKAI_DOMAIN to your Matrix server name before connecting."
             )
+    if op in ("use", "whoami", "unlink", "mcp"):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import directory_identity as directory
+
+        if op == "use":
+            require(len(rest) in (1, 2), "Usage: heurekai use NAME [PEER]")
+            directory.select(ROOT, rest[0], rest[1] if len(rest) > 1 else None, load)
+        if op == "unlink":
+            directory.unlink(ROOT)
+            return
+        if op == "mcp":
+            require(rest in ([], ["--channel"]), "Usage: heurekai mcp [--channel]")
+            return await directory_mcp(directory, bool(rest))
+        selected = directory.discover(ROOT, load)
+        print(selected["identity"])
+        if selected["contact"]:
+            print("Peer", selected["contact"])
+        return
     if op == "init":
         KEY.parent.mkdir(parents=True, exist_ok=True)
         KEY.open("xb").write(Fernet.generate_key())
