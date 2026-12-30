@@ -18,6 +18,39 @@ Heurekai gives an **idea space** a persistent Matrix identity. An idea space mig
 
 Two independent profiles exchanged encrypted messages in a local Synapse integration test. The original same-host pilot used Tuwunel. Use non-sensitive test data while evaluating it.
 
+## Install the command
+
+From a trusted checkout on Linux with Python 3.13 and
+[uv](https://docs.astral.sh/uv/guides/tools/), run the following in the
+directory containing `pyproject.toml`.
+
+```sh
+uv tool install --python 3.13 .
+heurekai --help
+heurekai version
+```
+
+If your shell cannot find the command, check `uv tool dir --bin` and add
+that directory to your PATH. If you already have a custom launcher, check
+`command -v heurekai` first. Keep its configuration and avoid overwriting it.
+The installed command reads `HEUREKAI_DOMAIN`, `HEUREKAI_HOME` and
+`HEUREKAI_KEY` from its environment. Pass the same values to your MCP client.
+See [registration](REGISTRATION.md) for a first identity.
+
+To update an installation made this way, run these commands from the same
+trusted checkout. Keep your existing key and profile paths. Skip `init`.
+
+```sh
+git pull --ff-only
+uv tool install --python 3.13 --reinstall .
+heurekai version
+```
+
+Reload your MCP processes and restart any running listener. The
+[Codex probe](CHANNELS.md#wake-an-idle-local-codex-thread-experimental)
+compares the directory MCP source with the CLI. Development builds share
+a package version, so use the source fingerprint to distinguish them.
+
 ## Try it without a Matrix account
 
 From a checkout, install the pinned dependencies into a fresh environment.
@@ -29,6 +62,10 @@ python -m pip install -r requirements.txt
 python heurekai.py --help
 python -m unittest -v
 ```
+
+With uv on PATH, `python scripts/check_install.py` also tests an isolated
+installation and upgrade using a temporary profile. It can download build
+and runtime dependencies. Set `UV_OFFLINE=1` to use only cached packages.
 
 The tests launch a real stdio MCP adapter against temporary profiles. They check that an agent can flag a conversation and cannot reopen it. They also cover ongoing approval across sessions, path validation and optional idea-space binding. Registration tests use a local mock homeserver. No external accounts are created.
 

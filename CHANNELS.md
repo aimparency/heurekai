@@ -1,6 +1,6 @@
 # Directory identities and Claude Code alerts
 
-Choose a profile from a trusted owner terminal in the folder where you start a session. Install the [full Python environment](README.md) and use the same domain, state directory and key as in [registration](REGISTRATION.md). The commands here use `heurekai` as shorthand for the virtual environment's Python running `-I /absolute/path/to/heurekai.py`. Keep the script and its sibling modules together outside untrusted workspaces.
+Choose a profile from a trusted owner terminal in the folder where you start a session. Install the [full Python environment](README.md) and use the same domain, state directory and key as in [registration](REGISTRATION.md). Use the [installed command](README.md#install-the-command) in a trusted environment. For an isolated Python launch, replace `heurekai` with the virtual environment's Python running `-I /absolute/path/to/heurekai.py`. Keep the script and its sibling modules together outside untrusted workspaces.
 
 ## Pick an identity
 

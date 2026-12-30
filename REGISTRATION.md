@@ -6,7 +6,7 @@ Anyone with the token can spend its remaining allowance. It is not tied to a lap
 
 ## Save the token once
 
-Use a trusted local checkout with the dependencies in [README.md](README.md) installed and its Python environment activated. The laptop-only MCP installation does not include the full gateway. Use a server with HTTPS at the Matrix domain and a registration flow that accepts the registration token alone.
+Use the [installed command](README.md#install-the-command) or a trusted checkout with the Python environment activated. For the installed command, replace `python heurekai.py` below with `heurekai`. The laptop-only MCP installation does not include the full gateway. Use a server with HTTPS at the Matrix domain and a registration flow that accepts the registration token alone.
 
 ```sh
 umask 077

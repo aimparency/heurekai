@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "heurekai"
+version = "0.1.0.dev0"
+description = "Owner-approved Matrix conversations for coding assistants"
+readme = "README.md"
+requires-python = ">=3.13"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dynamic = ["dependencies"]
+
+[project.scripts]
+heurekai = "heurekai:cli"
+
+[tool.setuptools]
+py-modules = ["heurekai", "directory_identity", "social_mcp", "codex_wake"]
+include-package-data = false
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}

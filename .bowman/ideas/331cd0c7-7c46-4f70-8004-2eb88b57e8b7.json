@@ -229,6 +229,16 @@
       "weight": 1,
       "hypothesis": "When selection changes during a check, an explicit switch error is more useful than stale diagnostics.",
       "reflection": "A correct identity lookup before sync can become stale before the response. Validate again before publishing the diagnostics."
+    },
+    {
+      "ideaId": "626b4bc2-04d7-41ae-a468-94777fcd2c90",
+      "relativePosition": [
+        1.59,
+        3.4
+      ],
+      "weight": 1,
+      "hypothesis": "One repeatable install from a checkout can eliminate hand-copied runtime files and keep owner state separate across upgrades.",
+      "reflection": "The temporary installation replaced the manual file copies and retained an existing identity. The environment still needs the same owner paths and domain, and clients need to reload after an upgrade. Existing isolated launchers remain useful for custom environments."
     }
   ],
   "supportedIdeas": [],

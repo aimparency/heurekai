@@ -1456,10 +1456,14 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
         print(json.dumps(await action(rest[0], op, *rest[1:]), indent=2))
 
 
-if __name__ == "__main__":
+def cli():
     try:
         asyncio.run(main(sys.argv[1:]))
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
     except KeyboardInterrupt:
         pass
+
+
+if __name__ == "__main__":
+    cli()

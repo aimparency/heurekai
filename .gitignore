@@ -14,3 +14,6 @@ state/
 *.ignored_devices
 *.blacklisted_devices
 pending
+/build/
+/dist/
+/*.egg-info/

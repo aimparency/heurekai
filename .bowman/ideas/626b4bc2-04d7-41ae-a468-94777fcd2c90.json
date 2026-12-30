@@ -1,0 +1,24 @@
+{
+  "id": "626b4bc2-04d7-41ae-a468-94777fcd2c90",
+  "text": "Install the standalone Heurekai CLI from a trusted checkout in one command",
+  "description": "A manual copy can leave older modules behind. Test a standard Python console entry point installed in an isolated tool environment, including an upgrade with a pre-existing directory binding. Verify help, setup, social MCP, listener imports and the source comparison from outside Git. Keep the existing isolated Python launcher available. Use the Python packaging guide https://packaging.python.org/en/latest/guides/writing-pyproject-toml/ and uv tool workflow https://docs.astral.sh/uv/guides/tools/. No public package publication or automatic replacement of existing wrappers.",
+  "archived": false,
+  "color": "#2d664b",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "The checkout now builds a source distribution and wheel with the four runtime modules. uv tool install and a simulated source upgrade succeeded in a temporary tool home. Verified help, source change, listener arguments, existing binding, both stdio MCP servers and identical encrypted profile bytes. 72 tests passed. No public package release or live launcher replacement.",
+    "date": 1798641500094
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}
