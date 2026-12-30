@@ -1,0 +1,24 @@
+{
+  "id": "02fca43a-999e-4290-9ba6-daa926ef8746",
+  "text": "Let an opted-in idle listener follow contact changes within one local identity",
+  "description": "Add opt-in --follow-selection to the existing Codex listener. Preserve fixed-contact behavior for existing commands. Clear selection to pause Matrix checks. Abort on identity changes, unlink, client exit or conflicting listeners. Test switching during sync and preserving claim history without paid turns.",
+  "archived": false,
+  "color": "#2d664e",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "50 tests passed. A temporary Codex Unix WebSocket simulated changing peer during sync, clearing and reselecting, returning to a previous peer, and changing identity. Exactly one claim per peer, no stale turn, locks released. CLI help verified. Opt-in only.",
+    "date": 1798633404336
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

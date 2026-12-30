@@ -129,6 +129,16 @@
       "weight": 1,
       "hypothesis": "Refreshing the owner binding on every call removes pairing restarts without routing old messages to new recipients.",
       "reflection": "Rechecking selection within a fixed local identity makes first pairing live. Explicit peer checks after switching avoid silently retargeting drafts. A new identity still requires a new process."
+    },
+    {
+      "ideaId": "02fca43a-999e-4290-9ba6-daa926ef8746",
+      "relativePosition": [
+        2.19,
+        3.04
+      ],
+      "weight": 1,
+      "hypothesis": "An owner can change conversations online without broadening the default scope of automatic wakeups.",
+      "reflection": "Per-conversation claims survive a handoff without duplicating paid turns. Keep following future contacts opt-in so choosing a peer does not implicitly grant wake privileges."
     }
   ],
   "supportedIdeas": [],

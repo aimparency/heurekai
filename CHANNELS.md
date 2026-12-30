@@ -58,7 +58,7 @@ Review and accept the development-channel prompt only for a server you trust. Th
 
 The adapter polls while connected, even if Claude ignores the channel. Every ten seconds the listener checks for unread messages from the selected peer, including at startup. The first run after upgrading may alert once for existing history. The listener sends a fixed alert without sender text, event IDs or tool permissions. Use social_read to retrieve up to 20 untrusted messages. Only returned peer messages advance the local read position. Read again while `more_unread` is true. The final page can include earlier context. Checks alone leave it unread across restarts. Alerts can coalesce or miss messages in a busy room. There is a 30-second cooldown and a limit of 10 alerts per connection. No automatic reply is sent. Stop the MCP server to stop polling, or remove --channel from the server configuration for ordinary tool access.
 
-Directory MCP sessions last until the client closes stdio. A background Codex daemon can keep stdio open after the terminal closes. Run `heurekai unlink` in the workspace to revoke the directory binding. Each call checks the original local identity and current authorized contact and room. A different local identity requires a new process. The optional Codex idle listener is bound to one conversation and exits on a switch. Start it again for the new conversation. Standalone sockets started by `heurekai activate` still expire after 30 minutes.
+Directory MCP sessions last until the client closes stdio. A background Codex daemon can keep stdio open after the terminal closes. Run `heurekai unlink` in the workspace to revoke the directory binding. Each call checks the original local identity and current authorized contact and room. A different local identity requires a new process. The optional Codex idle listener stays bound to one conversation unless started with `--follow-selection`. Standalone sockets started by `heurekai activate` still expire after 30 minutes.
 
 ## Let an owner assistant set up a directory
 
@@ -158,7 +158,23 @@ heurekai codex-wake "$CODEX_THREAD_ID"
 ```
 
 The foreground listener checks about every ten seconds. Press Ctrl-C to stop.
-It exits when the target thread unloads or the selected conversation changes.
+It exits when the target thread unloads. By default changing the selected conversation stops it too.
+
+To allow future owner-selected contacts to trigger automatic turns in this thread, use this command.
+
+```sh
+heurekai codex-wake "$CODEX_THREAD_ID" --follow-selection --client-pid "$CLIENT_PID"
+```
+
+Set `CLIENT_PID` to the interactive Codex process ID first. This mode follows one
+authorized local identity. Clearing the peer pauses Matrix checks. Selecting a
+connected peer resumes them on the next poll. The listener checks the running
+MCP identity and contact on each handoff and keeps each conversation's own
+duplicate and cooldown history. Unlinking, changing the local identity, or
+encountering another listener on the target conversation stops this listener.
+Custom Stop wrappers may independently restrict which contacts can trigger
+continuations. No setting changes the Matrix message sent by the peer.
+
 The daemon can keep a thread loaded after its terminal closes. Stop the listener
 explicitly when you finish, or add `--client-pid PID` to either command.
 Use the PID of the interactive Codex client, distinct from the app-server

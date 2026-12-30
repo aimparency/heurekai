@@ -8,7 +8,7 @@ import os
 import subprocess
 import time
 import uuid
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import aiohttp
@@ -21,6 +21,13 @@ NOTICE = (
     "Skip automatic acknowledgements and let the conversation rest when it runs its course. "
     "Otherwise just notify the user. Surface decisions, concerns and meaningful updates."
 )
+
+
+POLL_INTERVAL = 10
+
+
+class SelectionChanged(Exception):
+    """Discard this check and acquire the new conversation on the next poll."""
 
 
 class EndWatch(Exception):
@@ -290,24 +297,38 @@ async def tick(codex, thread_id, pending, marker, validate):
 
 
 async def watch(
-    thread_id, state, selection, discover, action, probe=False, client_pid=None, match_event=None
+    thread_id, state, selection, discover, action, probe=False, client_pid=None,
+    match_event=None, follow_selection=False,
 ):
     thread_id = str(uuid.UUID(thread_id))
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     socket = home / "app-server-control/app-server-control.sock"
-    marker = marker_for(state, selection)
+    if probe and follow_selection:
+        raise ValueError("Use --follow-selection only with the running listener")
+    account = (selection["profile"], selection["identity"])
+    marker = None
+    if not follow_selection and not selection["peer"]:
+        raise ValueError("Select an approved conversation first")
     if probe:
+        marker = marker_for(state, selection)
         print("Last local notice:", last_notice(marker, match_event))
     check_client = client_guard(client_pid) if client_pid is not None else None
 
-    def validate():
+    def current_selection():
         if check_client:
             check_client()
         try:
             current = discover()
         except (ValueError, KeyError, OSError):
             raise EndWatch("Directory no longer authorized") from None
-        if current != selection:
+        if (current["profile"], current["identity"]) != account:
+            raise EndWatch("Local identity changed")
+        return current
+
+    def validate():
+        if current_selection() != selection:
+            if follow_selection:
+                raise SelectionChanged()
             raise EndWatch("Directory selection changed")
 
     async def pending():
@@ -315,6 +336,7 @@ async def watch(
         return status["pending"]
 
     async def poll():
+        nonlocal verified
         connector = aiohttp.UnixConnector(path=str(socket))
         async with (
             aiohttp.ClientSession(connector=connector) as http,
@@ -334,13 +356,34 @@ async def watch(
                 if event:
                     print("Automatic notification:", eligibility(marker, event, time.time())[0])
                 return
+            if marker is None:
+                await codex.idle(thread_id)  # Still exit if the thread unloads.
+                return "paused"
+            if follow_selection and not verified:
+                await codex.verify_mcp(thread_id, selection)
+                validate()
+                verified = True
             return await tick(codex, thread_id, pending, marker, validate)
 
-    with nullcontext() if probe else listener_lock(marker, thread_id):
+    verified = False
+    with ExitStack() as locks:
         while True:
             try:
-                if check_client:
-                    check_client()
+                current = current_selection()
+                if current != selection and not follow_selection:
+                    raise EndWatch("Directory selection changed")
+                if not probe and (current != selection or (marker is None and current["peer"])):
+                    locks.close()
+                    selection = current
+                    verified = False
+                    marker = None
+                    if selection["peer"]:
+                        target = marker_for(state, selection)
+                        try:
+                            locks.enter_context(listener_lock(target, thread_id))
+                            marker = target
+                        except BlockingIOError:
+                            raise EndWatch("Another listener owns this conversation") from None
                 status = await asyncio.wait_for(poll(), 25)
                 if probe:
                     return
@@ -348,6 +391,10 @@ async def watch(
                     print("Codex accepted the Heurekai notification turn.", flush=True)
                 elif status == "unconfirmed":
                     print("Heurekai notification turn unconfirmed. Check unread messages.", flush=True)
+            except SelectionChanged:
+                locks.close()
+                marker = None
+                continue
             except EndWatch as exc:
                 if probe:
                     raise ValueError(str(exc)) from None
@@ -360,4 +407,4 @@ async def watch(
                     return
                 print("Heurekai check unavailable. Retrying.", flush=True)
                 await asyncio.sleep(20)
-            await asyncio.sleep(10)
+            await asyncio.sleep(POLL_INTERVAL)

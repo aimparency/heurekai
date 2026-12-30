@@ -287,3 +287,100 @@ class Wake(unittest.IsolatedAsyncioTestCase):
                 client.terminate()
         with self.assertRaises(EndWatch):
             guard()
+
+
+class FollowSelection(unittest.IsolatedAsyncioTestCase):
+    async def test_switch_while_syncing_pause_and_revisit_over_unix_socket(self):
+        import asyncio
+        import json
+        import os
+        import uuid
+        from unittest.mock import patch
+
+        from aiohttp import web
+        from codex_wake import listener_status, marker_for, watch
+
+        thread = str(uuid.uuid4())
+        owner = {"profile": "one", "identity": "@one:test"}
+        a, b = [{**owner, "peer": p, "contact": f"@{p}:test"} for p in ("a", "b")]
+        paused = {**owner, "peer": None, "contact": None}
+        current = a
+        checks, turns, verified = [], [], []
+
+        async def action(profile, op, peer):
+            nonlocal current
+            self.assertEqual((profile, op), ("one", "check"))
+            self.assertEqual(listener_status(marker_for(root, current), thread), "this thread")
+            checks.append(peer)
+            if len(checks) == 1:
+                current = b  # Old event must never be claimed.
+            elif len(checks) == 4:
+                current = {**a, "identity": "@different:test"}
+            return {"pending": "synthetic-" + peer}
+
+        async def handler(request):
+            nonlocal current
+            ws = web.WebSocketResponse()
+            await ws.prepare(request)
+            async for message in ws:
+                data = message.json()
+                method = data["method"]
+                if "id" not in data:
+                    continue
+                result = {}
+                if method == "mcpServerStatus/list":
+                    tools = dict.fromkeys(("social_identity", "social_read", "social_wait"))
+                    result = {"data": [{"name": "heurekai", "tools": tools}]}
+                elif method == "mcpServer/tool/call":
+                    verified.append(current["peer"])
+                    pair = {"identity": current["identity"], "peer": current["contact"]}
+                    result = {"content": [{"text": json.dumps({"ok": pair})}]}
+                elif method == "thread/read":
+                    result = {"thread": {"id": thread, "cwd": str(Path.cwd()),
+                              "status": {"type": "idle"}, "canAcceptDirectInput": True}}
+                    if current == paused:
+                        current = a
+                elif method == "turn/start":
+                    turns.append((current["peer"], data["params"]["input"][0]["text"]))
+                    result = {"turn": {"id": "test", "status": "inProgress"}}
+                    current = paused if current == b else b
+                await ws.send_json({"id": data["id"], "result": result})
+            return ws
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, CODEX_HOME=tmp), \
+                patch("codex_wake.POLL_INTERVAL", 0):
+            root = Path(tmp)
+            socket = root / "app-server-control/app-server-control.sock"
+            socket.parent.mkdir()
+            app = web.Application()
+            app.router.add_get("/", handler)
+            runner = web.AppRunner(app)
+            await runner.setup()
+            try:
+                await web.UnixSite(runner, str(socket)).start()
+                await asyncio.wait_for(watch(thread, root, a, lambda: current, action,
+                                             follow_selection=True), 5)
+            finally:
+                await runner.cleanup()
+            self.assertEqual(checks, ["a", "b", "a", "b"])
+            self.assertEqual(verified, ["a", "b", "a", "b"])
+            self.assertEqual(turns, [("b", NOTICE), ("a", NOTICE)])
+            for peer in (a, b):
+                marker = marker_for(root, peer)
+                self.assertEqual(listener_status(marker, thread), "not running")
+                self.assertEqual(len(json.loads(marker.with_suffix(".times").read_text())), 1)
+
+    async def test_fixed_listener_and_conflicting_listener_stop_without_sync(self):
+        import uuid
+        from codex_wake import listener_lock, marker_for, watch
+
+        thread = str(uuid.uuid4())
+        a = {"profile": "p", "identity": "@p:test", "peer": "a"}
+        b = {**a, "peer": "b"}
+        action = AsyncMock()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            await watch(thread, root, a, lambda: b, action)
+            with listener_lock(marker_for(root, b), "other"):
+                await watch(thread, root, a, lambda: b, action, follow_selection=True)
+            action.assert_not_awaited()
