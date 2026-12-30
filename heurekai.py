@@ -2,12 +2,14 @@
 
 import asyncio
 import fcntl
+import getpass
 import json
 import logging
 import os
 import re
 import secrets
 import sys
+import tempfile
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -52,18 +54,59 @@ def load(name):
     )
 
 
-async def provision(name):
+def grant_path():
+    return ROOT / (".registration-" + DOMAIN)
+
+
+def set_grant(token):
+    token = token.strip()
+    require(token and len(token) <= 4096, "Invalid registration token")
+    ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
+    raw = Fernet(KEY.read_bytes()).encrypt(json.dumps([DOMAIN, token]).encode())
+    with tempfile.NamedTemporaryFile(dir=ROOT, delete=False) as tmp:
+        tmp.write(raw)
+    os.replace(tmp.name, grant_path())
+
+
+def grant():
+    require(
+        grant_path().is_file(),
+        "Ask your homeserver admin for a registration token and run token-set.",
+    )
+    domain, token = json.loads(
+        Fernet(KEY.read_bytes()).decrypt(grant_path().read_bytes())
+    )
+    require(domain == DOMAIN, "Registration token belongs to another homeserver")
+    return token
+
+
+async def provision(name, token=None, binding=None):
+    ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (ROOT / "bindings.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if binding:
+            ensure_unbound(binding)
+        await register(name, token, binding)
+
+
+async def register(name, token, binding):
     path = directory(name)
     require(
         not path.exists(), "Existing or pending identity. Do not retry automatically."
     )
+    require(KEY.is_file(), "Run init before registration")
+    if token is None:
+        token = sys.stdin.readline().strip()
+    require(token, "Missing registration token")
     username = "heurekai-" + name
     body = {
         "username": username,
         "password": secrets.token_urlsafe(40),
         "initial_device_display_name": "Heurekai",
     }
-    async with aiohttp.ClientSession(raise_for_status=False) as http:
+    async with aiohttp.ClientSession(
+        raise_for_status=False, timeout=aiohttp.ClientTimeout(total=25)
+    ) as http:
 
         async def post():
             async with http.post(
@@ -72,6 +115,11 @@ async def provision(name):
                 return r.status, await r.json()
 
         status, out = await post()
+        require(status != 429, "Rate limited. Wait before trying again.")
+        require(
+            status != 400 or out.get("errcode") != "M_USER_IN_USE",
+            "Username already taken",
+        )
         require(
             status == 401
             and any(
@@ -83,7 +131,7 @@ async def provision(name):
         body["auth"] = {
             "type": "m.login.registration_token",
             "session": out["session"],
-            "token": sys.stdin.readline().strip(),
+            "token": token,
         }
         data = {
             "user": "@" + username + ":" + DOMAIN,
@@ -94,8 +142,18 @@ async def provision(name):
             "sends": [],
             "flags": [],
         }
+        if binding:
+            data["binding"] = binding
         save(name, data)
         status, out = await post()
+        if status in (400, 401, 403, 429):
+            (path / "profile").unlink()
+            path.rmdir()
+            if status == 429:
+                raise ValueError("Rate limited. Wait before trying again.")
+            raise ValueError(
+                "Registration rejected. Check name and token validity, expiry and remaining uses."
+            )
         require(
             status == 200 and out.get("user_id") == data["user"],
             f"Registration incomplete ({status})",
@@ -452,7 +510,7 @@ async def serve(name, peer, socket_path, uid):
         path.unlink(missing_ok=True)
 
 
-def bind(name, path):
+def space_ref(path):
     """Owner records a local association. Repository data never grants rights."""
     root = Path(path).resolve(strict=True)
     metadata = root / ".bowman" / "meta.json"
@@ -467,28 +525,110 @@ def bind(name, path):
     require(
         isinstance(repo_id, str) and repo_id and len(repo_id) <= 128, "Missing repoId"
     )
+    return {"path": str(root), "repoId": repo_id}
+
+
+def ensure_unbound(ref):
+    for profile in ROOT.glob("*/profile"):
+        b = load(profile.parent.name).get("binding", {})
+        require(
+            b.get("path") != ref["path"] and b.get("repoId") != ref["repoId"],
+            "Already linked",
+        )
+
+
+def bind(name, path):
+    ref = space_ref(path)
     with (ROOT / "bindings.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        for profile in ROOT.glob("*/profile"):
-            b = load(profile.parent.name).get("binding", {})
-            require(
-                b.get("path") != str(root) and b.get("repoId") != repo_id,
-                "Already linked",
-            )
+        ensure_unbound(ref)
         with (directory(name) / "lock").open("a") as own:
             fcntl.flock(own, fcntl.LOCK_EX)
             d = load(name)
             require("binding" not in d, "Already bound")
-            d["binding"] = {"path": str(root), "repoId": repo_id}
+            d["binding"] = ref
             save(name, d)
             print(json.dumps({"address": d["user"], **d["binding"]}))
+
+
+async def register_space(name, path):
+    await provision(name, grant(), space_ref(path))
+    try:
+        async with client(name) as (c, d):
+            await sync(name, c, d)
+    except Exception:
+        raise ValueError(
+            "Account created. Retry bootstrap NAME, not registration."
+        ) from None
+
+
+async def allow_registration(path):
+    ref = space_ref(path)
+    grant()
+    ensure_unbound(ref)
+    config = Path.home() / ".config" / "heurekai"
+    config.mkdir(mode=0o700, parents=True, exist_ok=True)
+    socket = config / "register.sock"
+    require(
+        not socket.exists() and not socket.is_symlink(), "Registration socket occupied"
+    )
+    done = asyncio.Event()
+    busy = False
+
+    async def handle(reader, writer):
+        nonlocal busy
+        try:
+            msg = json.loads(await asyncio.wait_for(reader.readline(), 3))
+            require(msg.get("path") == ref["path"], "Different idea space")
+            result = {"domain": DOMAIN}
+            if msg.get("op") == "register":
+                require(
+                    not busy and msg.get("domain") == DOMAIN and space_ref(path) == ref,
+                    "Registration unavailable",
+                )
+                busy = True
+                try:
+                    await register_space(msg["name"], path)
+                    result["identity"] = load(msg["name"])["user"]
+                finally:
+                    done.set()
+        except Exception as exc:
+            if type(exc) is ValueError:
+                print(str(exc), file=sys.stderr)
+            result = {"error": "Registration failed. Check the owner terminal."}
+        try:
+            writer.write(json.dumps(result).encode() + b"\n")
+            await writer.drain()
+        finally:
+            writer.close()
+
+    async with await asyncio.start_unix_server(handle, socket, limit=4096):
+        try:
+            print(
+                "Registration enabled for",
+                ref["path"],
+                "on",
+                DOMAIN,
+                "for up to five minutes.",
+                flush=True,
+            )
+            try:
+                await asyncio.wait_for(done.wait(), 300)
+            except TimeoutError:
+                print("Registration window closed.")
+            await asyncio.sleep(0.2)
+        finally:
+            socket.unlink(missing_ok=True)
 
 
 async def main(args):
     if not args or args[0] in ("--help", "-h"):
         print("""Heurekai | owner console
   init
-  register NAME                   read a registration token from stdin
+  token-set | token-forget        manage this homeserver's registration token
+  register-space NAME DIRECTORY   register, bind and bootstrap with saved token
+  allow-registration DIRECTORY    enable one Aimparency registration for 5 minutes
+  register NAME                   read a one-off registration token from stdin
   bootstrap NAME
   request FROM TO
   approve RECIPIENT REQUESTER
@@ -501,6 +641,10 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
         return
     op, *rest = args
     if op in (
+        "token-set",
+        "token-forget",
+        "register-space",
+        "allow-registration",
         "bootstrap",
         "register",
         "request",
@@ -516,6 +660,18 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
     if op == "init":
         KEY.parent.mkdir(parents=True, exist_ok=True)
         KEY.open("xb").write(Fernet.generate_key())
+    elif op == "token-set":
+        set_grant(
+            getpass.getpass("Registration token for " + DOMAIN + ": ")
+            if sys.stdin.isatty()
+            else sys.stdin.readline()
+        )
+    elif op == "token-forget":
+        grant_path().unlink(missing_ok=True)
+    elif op == "register-space":
+        await register_space(*rest)
+    elif op == "allow-registration":
+        await allow_registration(*rest)
     elif op == "bind":
         bind(*rest)
     elif op == "register":
@@ -550,5 +706,7 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
 if __name__ == "__main__":
     try:
         asyncio.run(main(sys.argv[1:]))
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
     except KeyboardInterrupt:
         pass

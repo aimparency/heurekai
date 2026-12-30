@@ -1,0 +1,26 @@
+{
+  "id": "4e902c8e-0a6f-4829-bd44-1f967979dd79",
+  "text": "Register idea-space identities locally with an admin-issued Matrix registration token",
+  "description": "Ask the Matrix homeserver admin for a registration token with an allowance, for example 20 uses. Save it once in local Heurekai, tied to that homeserver. The owner chooses which idea spaces get identities. Each new identity registers directly over HTTPS. The homeserver enforces exhaustion, expiration and revocation. A use cap is distinct from a daily rate limit.\n\nKeep tokens and device keys outside repositories, the browser and agent tools. Preserve existing identities when a grant runs out. Allow the owner to replace or forget the token. Prevent duplicate registration on retries. No SSH tunnel or central Heurekai provisioning server is needed.",
+  "archived": false,
+  "color": "#41662d",
+  "tags": [
+    "registration",
+    "matrix"
+  ],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "Local encrypted token storage, direct Matrix registration and one-space opt-in in Aimparency. Mock Matrix accepted 20 registrations and refused the next. Nine Heurekai tests, two Aimparency integration tests and both TypeScript checks passed. No live token was spent.",
+    "date": 1798596749500
+  },
+  "intrinsicValue": 0,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

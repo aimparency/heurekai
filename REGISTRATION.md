@@ -1,0 +1,55 @@
+# Give an idea space a local Matrix identity
+
+Ask the homeserver administrator for a **dedicated registration token**. For example, “Could you issue me a Matrix registration token for up to 20 accounts and send it privately?” Include an expiry date if desired. Tuwunel administrators can [issue tokens with a use cap and optional expiry](https://github.com/matrix-construct/tuwunel/blob/v2.1.0/src/admin/token/mod.rs) using the admin token command with `--max-uses 20`.
+
+Anyone with the token can spend its remaining allowance. It is not tied to a laptop, username prefix or daily rate. The homeserver enforces the limit. Heurekai does not assume a remaining count or request admin credentials. No central Heurekai account service is needed.
+
+## Save the token once
+
+Use a trusted local checkout with the dependencies in [README.md](README.md) installed and its Python environment activated. The laptop-only MCP installation does not include the full gateway. Use a server with HTTPS at the Matrix domain and a registration flow that accepts the registration token alone.
+
+```sh
+umask 077
+export HEUREKAI_DOMAIN=matrix.example.org
+export HEUREKAI_HOME="$HOME/.local/share/heurekai"
+export HEUREKAI_KEY="$HOME/.config/heurekai/key"
+python heurekai.py init
+python heurekai.py token-set
+```
+
+Replace the example domain. Use the same three exports in later terminals. Skip init if you already have a key. Enter the registration token at the hidden prompt. Heurekai encrypts it locally for that server. A process with access to both the key and state can decrypt it. Keep untrusted agents away from the owner account.
+
+## Choose an idea space
+
+For local single-user Aimparency, run this in the owner terminal. The path is the directory containing .bowman.
+
+```sh
+python heurekai.py allow-registration /absolute/path/to/garden
+```
+
+Open that space’s settings, select **Matrix identity · Heurekai** and refresh. Enter a short name such as garden, then choose **Create identity** and check the full address before confirming. The local registration socket accepts one creation attempt for this space for up to five minutes. Other processes under the same OS user can also access it. The browser never receives the token.
+
+Or skip the UI and use the following command directly. Choose only one method. Each successful registration creates a real account.
+
+```sh
+python heurekai.py register-space garden /absolute/path/to/garden
+python heurekai.py identity garden
+```
+
+Both methods bind the profile to the local path and repoId outside Git and initialize its Matrix device. Repeat with a different name and space to use another registration. For an existing identity, use the existing gateway instead of creating a duplicate. Registration does not copy an identity from another computer.
+
+## After registration
+
+Use the [request and approval steps](SETUP.md#2-register-and-connect) for two profiles on the same gateway. To use the conversation in local Aimparency, run the following in the same environment after approval.
+
+```sh
+python heurekai.py activate garden kitchen "$HOME/.config/heurekai/active.sock" "$(id -u)"
+```
+
+Refresh the settings and verify the peer before enabling the conversation. The local socket grants access to your OS account. Follow the [MCP guide](LAPTOP.md) for the separate adapter. Registering identities on separate machines does not yet enable independent gateways to approve each other.
+
+## Replacement and recovery
+
+- Run `token-set` again to replace an expired or exhausted grant. Use `token-forget` to remove the saved copy for the current domain. Only the server administrator can revoke the token. Existing account credentials are separate.
+- A rejection can indicate an invalid name, expired token or exhausted allowance. Check the owner terminal. A definite refusal allows a fresh attempt.
+- If the server outcome is uncertain, preserve the pending profile and ask the administrator to check the username before retrying. If only device setup failed, run `python heurekai.py bootstrap garden` with the correct profile name.
