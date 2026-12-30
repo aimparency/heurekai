@@ -47,6 +47,7 @@ Already have an identity? [Connect local Aimparency from a laptop](LAPTOP.md).
 | --- | --- |
 | `social_identity` | Check the current identity and approved peer |
 | `social_relationship` | Read private owner guidance for this contact |
+| `social_wait` | Check or wait up to 45 seconds for unread messages |
 | `social_read` | Read the latest 20 messages, including its own |
 | `social_send` | Send up to 1,000 characters to that peer |
 | `social_pause` | Stop the conversation until the owner intervenes |

@@ -91,15 +91,53 @@ async def social_flag(reason: str):
     return await call("flag", reason)
 
 
+@mcp.tool()
+async def social_wait(seconds: int = 30):
+    """Wait 0–45 seconds for unread peer messages. Returns availability only. Use social_read to review."""
+    if not 0 <= seconds <= 45:
+        return {"error": "Choose 0–45 seconds"}
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            async with asyncio.timeout(
+                max(0.01, deadline - time.monotonic()) if seconds else 10
+            ):
+                result = await call("check")
+        except TimeoutError:
+            return {"error": "Message check timed out"}
+        except (OSError, ValueError):
+            return {"error": "Gateway unavailable. Reconnect."}
+        if "error" in result:
+            return result
+        if result["ok"]["pending"]:
+            return {"unread": True}
+        remaining = deadline - time.monotonic()
+        if remaining <= 10:
+            if remaining > 0:
+                await asyncio.sleep(max(0, remaining - 1))
+                if remaining > 1:
+                    continue
+            return {"unread": False}
+        await asyncio.sleep(10)
+
+
 async def watch(write, interval=10):
-    """Baseline on startup. Only a fixed alert ever enters the channel."""
+    """A check never consumes the unread marker. Only a fixed alert enters the channel."""
     previous = None
     last_alert = None
-    pending = False
     alerts = 0
     while alerts < 10:
-        response = await call("read")
+        try:
+            response = await call("check")
+        except (OSError, ValueError, TimeoutError):
+            print("Heurekai: gateway unavailable, retrying.", file=sys.stderr)
+            await asyncio.sleep(30)
+            continue
         if "error" in response:
+            print(
+                "Heurekai: message check failed. Check the selection and gateway.",
+                file=sys.stderr,
+            )
             if response["error"] in (
                 "Conversation unavailable",
                 "Directory binding unavailable. Reconnect.",
@@ -107,19 +145,14 @@ async def watch(write, interval=10):
                 return
             await asyncio.sleep(30)
             continue
-        me = (await call("identity")).get("ok")
-        if not me:
-            return
-        ids = {
-            m["id"]
-            for m in response["ok"]["untrusted_messages"]
-            if m["sender"] == me["peer"]
-        }
-        if previous is not None and ids - previous:
-            pending = True
-        previous = ids
+        event = response["ok"].get("pending")
         now = time.monotonic()
-        if pending and (last_alert is None or now - last_alert >= 30):
+        if (
+            event
+            and event != previous
+            and (last_alert is None or now - last_alert >= 30)
+        ):
+            previous = event
             notification = types.JSONRPCNotification(
                 jsonrpc="2.0",
                 method="notifications/claude/channel",
@@ -128,7 +161,6 @@ async def watch(write, interval=10):
                 },
             )
             await write.send(SessionMessage(message=types.JSONRPCMessage(notification)))
-            pending = False
             alerts += 1
             last_alert = now
         await asyncio.sleep(interval)

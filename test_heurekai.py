@@ -119,7 +119,15 @@ async def session(sock):
         await s.initialize()
         assert {t.name for t in (await s.list_tools()).tools} == {
             "social_" + k
-            for k in ("identity", "relationship", "read", "pause", "flag", "send")
+            for k in (
+                "identity",
+                "relationship",
+                "read",
+                "pause",
+                "flag",
+                "send",
+                "wait",
+            )
         }
         yield s
 

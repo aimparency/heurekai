@@ -548,8 +548,20 @@ def local(name, op, peer, text):
             return x["status"]
 
 
+def latest_incoming(data, contact):
+    history = data["history"].get(contact["room"], {})
+    return next(
+        (
+            event
+            for event in reversed(history)
+            if history[event]["sender"] == contact["user"]
+        ),
+        None,
+    )
+
+
 async def action(name, op, peer="", text=""):
-    if op not in ("read", "send"):
+    if op not in ("read", "send", "check"):
         return local(name, op, peer, text)
     async with client(name, peer) as (c, d):
         x = d["contacts"][peer]
@@ -557,7 +569,12 @@ async def action(name, op, peer="", text=""):
         require(x["status"] == "connected", "Conversation unavailable")
         await sync(name, c, d, x)
         await guard(c, d, x)
+        incoming = latest_incoming(d, x)
+        if op == "check":
+            return {"pending": incoming if incoming != x.get("read_through") else None}
         if op == "read":
+            x["read_through"] = incoming
+            save(name, d)
             return {
                 "untrusted_messages": [
                     dict(id=k, **v)
@@ -599,7 +616,16 @@ async def serve(name, peer, socket_path, uid, quiet=False):
                     "Pairing changed",
                 )
             require(
-                op in ("identity", "relationship", "read", "pause", "flag", "send"),
+                op
+                in (
+                    "identity",
+                    "relationship",
+                    "check",
+                    "read",
+                    "pause",
+                    "flag",
+                    "send",
+                ),
                 "Denied",
             )
             text = msg.get("text", "")
@@ -608,7 +634,7 @@ async def serve(name, peer, socket_path, uid, quiet=False):
                 if op == "send":
                     require(sends < 2, "Session budget reached")
                     sends += 1
-                if op == "read":
+                if op in ("check", "read"):
                     now = time.monotonic()
                     reads[:] = [t for t in reads if t > now - 60]
                     require(len(reads) < 10, "Read budget reached")
@@ -904,6 +930,7 @@ async def main(args):
         print("""Heurekai | owner console
   init
   use NAME [PEER]                authorize this directory and optional contact
+  check                        check this directory for unread peer messages
   whoami | unlink                inspect selection or revoke here
   mcp --setup                  owner-only identity selection and registration
   mcp [--channel]                directory-scoped stdio MCP for 30 minutes
@@ -930,6 +957,7 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
     op, *rest = args
     if op in (
         "mcp",
+        "check",
         "token-set",
         "token-forget",
         "register-profile",
@@ -951,7 +979,7 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
             raise SystemExit(
                 "Set HEUREKAI_DOMAIN to your Matrix server name before connecting."
             )
-    if op in ("use", "whoami", "unlink", "mcp"):
+    if op in ("use", "whoami", "unlink", "mcp", "check"):
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import directory_identity as directory
 
@@ -967,6 +995,11 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
             require(rest in ([], ["--channel"]), "Usage: heurekai mcp [--channel]")
             return await directory_mcp(directory, bool(rest))
         selected = directory.discover(ROOT, load)
+        if op == "check":
+            require(selected["peer"], "No peer selected")
+            status = await action(selected["profile"], "check", selected["peer"])
+            print(json.dumps({"unread": bool(status["pending"])}))
+            return
         print(selected["identity"])
         if selected["contact"]:
             print("Peer", selected["contact"])

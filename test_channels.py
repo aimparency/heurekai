@@ -57,20 +57,9 @@ class Channel(unittest.IsolatedAsyncioTestCase):
         async def handler(reader, writer):
             nonlocal reads
             request = json.loads(await reader.readline())
-            if request["op"] == "identity":
-                response = {"identity": "@me:test", "peer": "@peer:test"}
-            else:
-                reads += 1
-                response = {
-                    "untrusted_messages": [
-                        {
-                            "sender": "@peer:test",
-                            "id": str(i),
-                            "text": "untrusted payload",
-                        }
-                        for i in range(reads)
-                    ]
-                }
+            self.assertEqual(request["op"], "check")
+            reads += 1
+            response = {"pending": "untrusted payload"}
             writer.write(json.dumps({"ok": response}).encode() + b"\n")
             await writer.drain()
             writer.close()
@@ -112,7 +101,7 @@ class Channel(unittest.IsolatedAsyncioTestCase):
                     )
                     send(method="notifications/initialized")
                     msg = json.loads(await asyncio.wait_for(proc.stdout.readline(), 16))
-                    self.assertEqual(reads, 2)
+                    self.assertEqual(reads, 1)
                     self.assertEqual(msg["method"], "notifications/claude/channel")
                     self.assertNotIn("untrusted payload", str(msg))
                 finally:
