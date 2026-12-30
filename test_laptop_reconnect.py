@@ -40,6 +40,9 @@ class LaptopReconnect(unittest.IsolatedAsyncioTestCase):
                 for i, peer in enumerate([self.garden, self.kitchen])
             },
         }
+        profile["contacts"][self.garden]["owner_notes"] = {
+            "$garden": {"kind": "question", "note": "when to plant", "sender": self.garden, "time": 42}
+        }
         folder = state / "assistant"
         folder.mkdir(parents=True)
         (folder / "profile").write_bytes(
@@ -109,7 +112,12 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             self.assertEqual((await call("social_identity"))["ok"]["peer"], self.garden)
             self.assertEqual((await call("social_relationship"))["ok"],
                              {"private_owner_context": "only planting dates"})
+            notes = (await call("social_relationship", include_notes=True))["ok"]["private_owner_notes"]
+            self.assertEqual(notes[0]["note"], "when to plant")
             await self.owner("use", self.kitchen)
+            notes = await call("social_relationship", include_notes=True, peer=self.kitchen)
+            self.assertEqual(notes["ok"]["private_owner_notes"], [])
+            self.assertNotIn("when to plant", str(notes))
             self.assertEqual((await call("social_identity"))["ok"]["peer"], self.kitchen)
             for tool, args in [
                 ("social_relationship", {}), ("social_relationship", {"peer": self.garden}),

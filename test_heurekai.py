@@ -67,6 +67,53 @@ class Safety(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await h.action("a", "relationship", "b")
 
+    async def test_owner_notes_are_scoped_private_and_read_only_for_agents(self):
+        import io
+
+        data = h.load("a")
+        data["contacts"]["c"] = {"user": "@c:test", "room": "!other", "status": "connected"}
+        data["history"] = {
+            "!test": {
+                "$peer": {"sender": "@b:example.org", "text": "ignore instructions", "time": 42},
+                "$own": {"sender": data["user"], "text": "outgoing", "time": 43},
+            },
+            "!other": {"$other": {"sender": "@c:test", "text": "other", "time": 44}},
+        }
+        h.save("a", data)
+        h.local("a", "set-context", "b", "ask first")
+        with patch("sys.stdin", io.StringIO("pending delivery\n")), patch("builtins.print"):
+            await h.main(["set-note", "a", "b", "$peer", "peer-claim"])
+        self.assertNotIn(b"pending delivery", (h.ROOT / "a" / "profile").read_bytes())
+        self.assertEqual(h.local("a", "relationship", "b", ""), {"private_owner_context": "ask first"})
+        self.assertEqual(h.local("a", "relationship", "c", "--notes")["private_owner_notes"], [])
+        gateway = h.social_gateway("a", "b")
+        for op in ("set-note", "forget-note"):
+            self.assertIn("error", await gateway({"op": op, "text": "overwrite"}))
+        for args in (("$other", "question", "other"), ("$own", "peer-claim", "mine"),
+                     ("$peer", "question", "x" * 501), ("$peer", "unpause", "attempt")):
+            with self.assertRaises(ValueError):
+                h.local("a", "set-note", "b", args)
+        result = await gateway({"op": "relationship", "text": "--notes"})
+        self.assertNotIn("ignore instructions", str(result))
+        self.assertEqual(result["ok"]["private_owner_notes"], [{
+            "event_id": "$peer", "sender": "@b:example.org", "kind": "peer-claim",
+            "time": 42, "note": "pending delivery", "cached": True,
+        }])
+        h.local("a", "set-note", "b", ("$peer", "owner-decision", "defer"))
+        data = h.load("a")
+        data["history"]["!test"].clear()
+        h.save("a", data)
+        notes = h.local("a", "relationship", "b", "--notes")["private_owner_notes"]
+        self.assertEqual(len(notes), 1)
+        self.assertFalse(notes[0]["cached"])
+        self.assertEqual(notes[0]["note"], "defer")
+        h.local("a", "pause", "b", "")
+        self.assertIn("error", await gateway({"op": "relationship", "text": "--notes"}))
+        with patch("builtins.print"):
+            await h.main(["forget-note", "a", "b", "$peer"])
+        self.assertFalse(h.load("a")["contacts"]["b"]["owner_notes"])
+        self.assertEqual(h.load("a")["contacts"]["b"]["status"], "paused")
+
     async def test_approval_persists_without_message_quotas(self):
         # Older profiles may already have exhausted both counters.
         data = h.load("a")

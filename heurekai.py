@@ -549,6 +549,26 @@ async def sync(name, c, d, contact=None):
     save(name, d)
 
 
+def update_note(data, contact, event_id, kind, note):
+    """Owner-only annotations. Retain the source reference, never its body."""
+    notes = contact.setdefault("owner_notes", {})
+    if kind is None:
+        require(event_id in notes, "No note for that event")
+        del notes[event_id]
+        return
+    require(contact["status"] == "connected", "Conversation unavailable")
+    require(kind in ("peer-claim", "question", "owner-decision"), "Unknown note kind")
+    require(0 < len(note.strip()) and len(note) <= 500, "Expected 1 to 500 characters")
+    require(event_id in notes or len(notes) < 20, "Remove an old note first")
+    source = data.get("history", {}).get(contact["room"], {}).get(event_id)
+    require(source is not None, "Source unavailable in this conversation")
+    if kind == "peer-claim":
+        require(source["sender"] == contact["user"], "Expected a message from this peer")
+    notes[event_id] = {
+        "kind": kind, "note": note, "sender": source["sender"], "time": source["time"],
+    }
+
+
 def local(name, op, peer, text):
     with (directory(name) / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -568,7 +588,18 @@ def local(name, op, peer, text):
         x = d["contacts"][peer]
         if op == "relationship":
             require(x["status"] == "connected", "Conversation unavailable")
-            return {"private_owner_context": x.get("context", "")}
+            result = {"private_owner_context": x.get("context", "")}
+            if text == "--notes":
+                cache = d.get("history", {}).get(x["room"], {})
+                result["private_owner_notes"] = [
+                    {"event_id": event_id, "cached": event_id in cache, **note}
+                    for event_id, note in x.get("owner_notes", {}).items()
+                ]
+            return result
+        if op == "set-note":
+            update_note(d, x, *text)
+            save(name, d)
+            return "Updated private relationship notes"
         if op == "set-context":
             require(len(text) <= 4000, "Context too long")
             x["context"] = text
@@ -1009,7 +1040,9 @@ async def main(args):
   confirm NAME PEER               finish after the peer joins
   review-devices NAME PEER        explicitly review changed Matrix devices
   set-context NAME PEER           replace private guidance from stdin
-  relationship NAME PEER          view private guidance
+  relationship NAME PEER [--notes]   view private guidance and optional notes
+  set-note NAME PEER EVENT_ID KIND   read peer-claim, question or owner-decision from stdin
+  forget-note NAME PEER EVENT_ID     delete an owner note
   contacts NAME | identity NAME | queue NAME
   read NAME PEER | send NAME PEER TEXT
   pause NAME PEER | flag NAME PEER REASON | approve-resume NAME PEER
@@ -1182,6 +1215,11 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
         await review_devices(*rest)
     elif op == "confirm":
         await confirm(*rest)
+    elif op in ("set-note", "forget-note"):
+        require(len(rest) == (4 if op == "set-note" else 3), "Expected NAME PEER EVENT_ID and a kind for set-note")
+        name, peer, event_id, *kind = rest
+        note = sys.stdin.read(502).rstrip("\n") if kind else ""
+        print(local(name, "set-note", peer, (event_id, kind[0] if kind else None, note)))
     elif op == "set-context":
         name, peer = rest
         print(local(name, op, peer, sys.stdin.read(4002).rstrip("\n")))

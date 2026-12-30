@@ -18,6 +18,16 @@
       "weight": 1,
       "hypothesis": "An optional event ID lets a later session check the actual sender and text behind a note without treating the peer’s claim as owner guidance.",
       "reflection": "Source IDs in owner notes can resolve to the original cached sender and text without duplicating peer content into trusted guidance. Evicted messages, edits and redactions limit this evidence."
+    },
+    {
+      "ideaId": "f1f1de1f-9fa0-4f35-b9c2-110479cf935b",
+      "relativePosition": [
+        -0.12,
+        -3.75
+      ],
+      "weight": 1,
+      "hypothesis": "Owner annotations with source references help an assistant distinguish a peer’s claim, an open question and a human decision while keeping owner instructions separate.",
+      "reflection": "Attaching owner notes to local event references retains context without promoting peer text into instructions. Explicit retrieval keeps normal context small. The source may later leave the cache."
     }
   ],
   "supportedIdeas": [
@@ -26,7 +36,7 @@
   "committedIn": [],
   "status": {
     "state": "partially",
-    "comment": "Encrypted owner briefs persist across reconnects and stay isolated by peer. social_read(event_id) resolves a source in the selected room without marking read. Suggestions and explicit owner review of longer-term memory remain open.",
+    "comment": "Encrypted owner brief and separate notes for peer claims, open questions and human decisions work with source links. 52 tests passed, including live isolation across contact switches. Review suggestions manually before storing them. A dedicated suggestion review flow remains open.",
     "date": 1798614334477
   },
   "intrinsicValue": 0,

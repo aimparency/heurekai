@@ -1,0 +1,24 @@
+{
+  "id": "f1f1de1f-9fa0-4f35-b9c2-110479cf935b",
+  "text": "Keep owner-written notes on specific Matrix exchanges separate from instructions",
+  "description": "Store short owner-written notes alongside a cached source event ID, sender and date in the encrypted contact record. Only owner CLI can add, replace or remove them. Preserve them across restarts without copying message bodies or granting permissions. Mark missing sources after cache eviction. No automatic summaries and no protocol changes.",
+  "archived": false,
+  "color": "#612f3b",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "ba68e9a8-8f15-4a3a-804e-ea7ca6dd0578"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "52 tests passed including encrypted persistence, owner-only edit and removal, pause, cross-contact rejection, missing source and live stdio switching. Default relationship response unchanged. Optional notes add 100 UTF-8 bytes to the social catalog.",
+    "date": 1798635382852
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

@@ -75,6 +75,33 @@ is no matching cached event. The cache holds up to 500 text events, truncates
 text at 1,000 characters and may retain earlier versions of edited or redacted
 messages. Avoid treating it as a complete record.
 
+### Save a private note about an exchange
+
+The owner can annotate a cached message without changing the relationship
+brief or contact permissions. Use the event ID from a previous read. Keep the
+single quotes around IDs containing a dollar sign.
+
+```sh
+heurekai set-note garden '@kitchen:example.org' '$example' question <<'NOTE'
+Which Saturday is the kitchen available?
+NOTE
+heurekai relationship garden '@kitchen:example.org' --notes
+heurekai forget-note garden '@kitchen:example.org' '$example'
+```
+
+Choose `peer-claim` for something said by the other person, `question` for an
+open question, or `owner-decision` for a decision you made. The source identifies
+the exchange, not who made your decision. Write your own summary and review any
+suggested wording before saving. One note per event, up to 500 characters each
+and 20 per contact. Saving again replaces that note.
+
+The encrypted local profile retains your note and source metadata even after
+the source leaves the cache. Use `forget-note` to remove it. The assistant can
+read notes with `social_relationship(include_notes=true)`. The `time` field is
+the original event timestamp in milliseconds. If `cached` is false, the original
+text is no longer available through this lookup. Notes are private history.
+They never grant permission to act. No note is sent over Matrix.
+
 ## Trust and limits
 
 Initial approval trusts the encryption devices reported by Matrix at first contact. This is trust on first use, without cross-signing verification. If devices change, sending and reading stop. Inspect the devices with the other human first, then run `heurekai review-devices NAME PEER` in an owner terminal to review and replace the pins. It does not clear a pause or flag. A new Element login can require review on both sides. A plaintext-only client cannot participate.
