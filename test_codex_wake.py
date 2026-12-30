@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
-from codex_wake import Codex, EndWatch, NOTICE, tick
+from codex_wake import NOTICE, Codex, EndWatch, tick
 
 
 class Wake(unittest.IsolatedAsyncioTestCase):
@@ -22,10 +22,13 @@ class Wake(unittest.IsolatedAsyncioTestCase):
     async def test_idle_only_once_per_event_and_no_peer_content(self):
         self.assertEqual(await self.poll(), "notified")
         self.assertEqual(await self.poll(), "already notified")
-        self.codex.call.assert_awaited_once_with("turn/start", {
-            "threadId": "thread",
-            "input": [{"type": "text", "text": NOTICE, "text_elements": []}],
-        })
+        self.codex.call.assert_awaited_once_with(
+            "turn/start",
+            {
+                "threadId": "thread",
+                "input": [{"type": "text", "text": NOTICE, "text_elements": []}],
+            },
+        )
         self.assertNotIn("UNTRUSTED", self.marker.read_text() + NOTICE)
         self.pending.return_value = "next"
         self.assertEqual(await self.poll(), "notified")
@@ -56,11 +59,91 @@ class Wake(unittest.IsolatedAsyncioTestCase):
 
     async def test_target_validation(self):
         codex = Codex(AsyncMock())
-        thread = dict(id="id", cwd=str(Path.cwd()), status={"type": "idle"}, canAcceptDirectInput=True)
+        thread = {
+            "id": "id",
+            "cwd": str(Path.cwd()),
+            "status": {"type": "idle"},
+            "canAcceptDirectInput": True,
+        }
         codex.call = AsyncMock(return_value={"thread": thread})
         self.assertTrue(await codex.idle("id"))
-        for change in (dict(id="other"), dict(cwd="/"), dict(status={"type":"notLoaded"}),
-                       dict(canAcceptDirectInput=False)):
+        for change in (
+            {"id": "other"},
+            {"cwd": "/"},
+            {"status": {"type": "notLoaded"}},
+            {"canAcceptDirectInput": False},
+        ):
             codex.call.return_value = {"thread": {**thread, **change}}
             with self.assertRaises(EndWatch):
                 await codex.idle("id")
+
+    def setup_stop(self):
+        from codex_wake import marker_for
+
+        self.state = self.marker.parent
+        self.selection = {"profile": "one", "peer": "two"}
+        self.marker = marker_for(self.state, self.selection)
+        self.action = AsyncMock(return_value={"pending": self.pending.return_value})
+
+    async def hook(self, **extra):
+        from codex_wake import stop
+
+        event = {"cwd": str(Path.cwd()), **extra}
+        return await stop(
+            event, self.state, self.selection, lambda: self.selection, self.action
+        )
+
+    async def test_shared_claim_both_orders_and_recursion(self):
+        self.setup_stop()
+        self.assertIsNone(await self.hook(stop_hook_active=True))
+        self.assertIsNone(await self.hook(cwd="/unrelated"))
+        self.action.assert_not_called()
+        self.assertEqual(await self.hook(), {"decision": "block", "reason": NOTICE})
+        self.assertEqual(await self.poll(), "already notified")
+        self.codex.call.assert_not_called()
+        self.pending.return_value = "next"
+        self.action.return_value = {"pending": "next"}
+        self.assertEqual(await self.poll(), "notified")
+        self.assertIsNone(await self.hook())
+
+    async def test_concurrent_stop_skips_inflight_claim(self):
+        self.setup_stop()
+
+        async def sync():
+            self.assertIsNone(await self.hook())
+            self.action.assert_not_called()
+            return "event"
+
+        self.pending.side_effect = sync
+        self.assertEqual(await self.poll(), "notified")
+
+    async def test_shared_cooldown_defers_without_consuming_event(self):
+        from unittest.mock import patch
+
+        self.setup_stop()
+        with patch("codex_wake.time.time", return_value=1000):
+            self.assertIsNotNone(await self.hook())
+            for i in range(4):
+                self.pending.return_value = str(i)
+                self.assertEqual(await self.poll(), "notified")
+            self.pending.return_value = "later"
+            self.assertEqual(await self.poll(), "cooldown")
+        with patch("codex_wake.time.time", return_value=1601):
+            self.assertEqual(await self.poll(), "notified")
+
+    def test_client_exit(self):
+        import subprocess
+        import sys
+
+        from codex_wake import client_guard
+
+        with subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(30)"]
+        ) as client:
+            try:
+                guard = client_guard(client.pid)
+                guard()
+            finally:
+                client.terminate()
+        with self.assertRaises(EndWatch):
+            guard()

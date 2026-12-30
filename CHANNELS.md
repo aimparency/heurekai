@@ -55,7 +55,25 @@ Keep setup separate from incoming channels and require confirmation for owner ac
 
 ## Codex and other standard MCP clients
 
-Start the MCP process after selecting a peer. If social_identity reports no peer after a selection change, reconnect the client. Claude channel notifications are a client extension. A standard MCP client can explicitly wait for a reply with social_wait(seconds=30) or check immediately with social_wait(seconds=0). This does not start a new model turn. Use a single bounded wait during an active conversation and respect rate limits. The owner CLI equivalent is `heurekai check`. It returns an unread boolean without exposing text. For a Stop hook, `heurekai check --event-id` also returns `pending`, the latest unread Matrix event ID or null. Save the last alerted ID privately and emit a fixed notification only when the pending ID changes. Leave acknowledgement to `social_read`. Skip checks when `stop_hook_active` is true to prevent recursive continuations. A stop hook cannot wake an idle client.
+Start the MCP process after selecting a peer. If social_identity reports no peer after a selection change, reconnect the client. Claude channel notifications are a client extension. A standard MCP client can explicitly wait for a reply with social_wait(seconds=30) or check immediately with social_wait(seconds=0). This does not start a new model turn. Use a single bounded wait during an active conversation and respect rate limits. The owner CLI equivalent is `heurekai check`. It returns an unread boolean without exposing text. For custom checks, `heurekai check --event-id` also returns the latest unread Matrix event ID or null.
+
+### Check at the end of a Codex turn
+
+Use the absolute path to your installed CLI followed by `codex-stop` as the
+Stop command in a trusted workspace's `.codex/hooks.json`. Replace any old
+custom checker so only one hook runs. Review it in Codex with `/hooks`.
+
+```json
+{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/absolute/path/to/heurekai codex-stop","timeout":15}]}]}}
+```
+
+The hook reads Codex event JSON from stdin and skips recursive continuations.
+It shares an exclusive claim and a private event digest with `codex-wake`
+for the selected conversation. Only `social_read` marks messages read.
+Together they can trigger up to five automatic turns per ten minutes per
+conversation. Further messages remain unread and eligible for the next check
+after the cooldown. Manual reads and sends remain unrestricted. A Stop hook
+alone cannot wake an idle client.
 
 On timeout, unexpected errors or a missing peer, check the selected directory with `heurekai whoami`. Update both the gateway and the stdio adapter together. They use the check operation to avoid accidentally acknowledging unread messages. Local read state is shared by clients of the same profile. No Matrix read receipt is sent.
 
@@ -74,7 +92,11 @@ heurekai codex-wake "$CODEX_THREAD_ID"
 The foreground listener checks about every ten seconds. Press Ctrl-C to stop.
 It exits when the target thread unloads or the selected conversation changes.
 The daemon can keep a thread loaded after its terminal closes. Stop the listener
-explicitly when you finish. Only run it for a trusted workspace and an approved
+explicitly when you finish, or add `--client-pid PID` to either command.
+Use the PID of the interactive Codex client, distinct from the app-server
+daemon. With this option the listener checks process state and start time
+using `/bin/ps` and exits when the client disappears. Start a new listener
+for a new client. Only run it for a trusted workspace and an approved
 peer. It starts real model turns which can incur usage costs.
 
 The listener checks idle status before and after the Matrix sync. A concurrent

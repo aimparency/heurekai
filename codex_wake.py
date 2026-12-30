@@ -5,8 +5,10 @@ import fcntl
 import hashlib
 import json
 import os
-from pathlib import Path
+import subprocess
+import time
 import uuid
+from pathlib import Path
 
 import aiohttp
 
@@ -29,7 +31,9 @@ class Codex:
 
     async def call(self, method, params):
         self.seq += 1
-        await self.socket.send_json({"id": self.seq, "method": method, "params": params})
+        await self.socket.send_json(
+            {"id": self.seq, "method": method, "params": params}
+        )
         while True:
             msg = await self.socket.receive_json()
             if msg.get("id") != self.seq or "method" in msg:
@@ -39,59 +43,149 @@ class Codex:
             return msg["result"]
 
     async def initialize(self):
-        await self.call("initialize", {
-            "clientInfo": {"name": "heurekai_wake", "version": "1"},
-            "capabilities": {"experimentalApi": True},
-        })
+        await self.call(
+            "initialize",
+            {
+                "clientInfo": {"name": "heurekai_wake", "version": "1"},
+                "capabilities": {"experimentalApi": True},
+            },
+        )
         await self.socket.send_json({"method": "initialized"})
 
     async def idle(self, thread_id):
-        result = await self.call("thread/read", {"threadId": thread_id, "includeTurns": False})
+        result = await self.call(
+            "thread/read", {"threadId": thread_id, "includeTurns": False}
+        )
         thread = result["thread"]
         state = thread["status"]["type"]
-        if (thread["id"] != thread_id or Path(thread["cwd"]).resolve() != Path.cwd()
-                or state not in ("idle", "active") or not thread.get("canAcceptDirectInput")):
+        if (
+            thread["id"] != thread_id
+            or Path(thread["cwd"]).resolve() != Path.cwd()
+            or state not in ("idle", "active")
+            or not thread.get("canAcceptDirectInput")
+        ):
             raise EndWatch("Thread unloaded, unavailable or in another directory")
         return state == "idle"
+
+
+def marker_for(state, selection):
+    if not selection["peer"]:
+        raise ValueError("Select an approved conversation first")
+    folder = state / ".codex-wake"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    key = hashlib.sha256(json.dumps(selection, sort_keys=True).encode()).hexdigest()
+    return folder / key
+
+
+def client_guard(pid):
+    """Track a terminal client independently of its long-lived daemon."""
+    if pid <= 1:
+        raise ValueError("Expected the Codex client PID")
+
+    def started():
+        result = subprocess.run(
+            ["/bin/ps", "-p", str(pid), "-o", "stat=", "-o", "lstart="],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=3,
+            env={"LC_ALL": "C"},
+        )
+        fields = result.stdout.strip().split(None, 1)
+        if result.returncode or len(fields) != 2 or fields[0].startswith("Z"):
+            raise EndWatch("Codex client exited")
+        return fields[1]
+
+    try:
+        initial = started()
+    except EndWatch as exc:
+        raise ValueError(str(exc)) from None
+
+    def validate():
+        if started() != initial:
+            raise EndWatch("Codex client changed")
+
+    return validate
+
+
+async def claim(pending, marker, validate, idle=None):
+    # Serialize sync and claim with Stop, separate from the listener lifetime lock.
+    with marker.with_suffix(".claim").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return "busy"
+        event = await pending()
+        if not event:
+            return "quiet"
+        digest = hashlib.sha256(event.encode()).hexdigest()
+        if marker.is_file() and marker.read_text() == digest:
+            return "already notified"
+        # Limit only automated model turns. Leave unread messages pending.
+        history = marker.with_suffix(".times")
+        now = time.time()
+        times = json.loads(history.read_text()) if history.exists() else []
+        times = [t for t in times if now - 600 < t <= now]
+        if len(times) >= 5:
+            return "cooldown"
+        if idle and not await idle():
+            return "busy"
+        validate()
+        # Claim before submitting. Never retry a potentially paid turn.
+        tmp = marker.with_suffix(".tmp")
+        tmp.write_text(json.dumps(times + [now]))
+        tmp.replace(history)
+        tmp.write_text(digest)
+        tmp.replace(marker)
+        return "claimed"
+
+
+async def stop(event, state, selection, discover, action):
+    if event.get("stop_hook_active") or event.get("cwd") != str(Path.cwd()):
+        return
+
+    async def pending():
+        result = await action(selection["profile"], "check", selection["peer"])
+        return result["pending"]
+
+    def validate():
+        if discover() != selection:
+            raise EndWatch("Directory selection changed")
+
+    marker = marker_for(state, selection)
+    if await claim(pending, marker, validate) == "claimed":
+        return {"decision": "block", "reason": NOTICE}
 
 
 async def tick(codex, thread_id, pending, marker, validate):
     validate()
     if not await codex.idle(thread_id):
         return "busy"
-    event = await pending()
-    if not event:
-        return "quiet"
-    digest = hashlib.sha256(event.encode()).hexdigest()
-    if marker.is_file() and marker.read_text() == digest:
-        return "already notified"
-    # Matrix sync can take seconds. Never deliberately steer a busy turn.
-    if not await codex.idle(thread_id):
-        return "busy"
-    validate()
-    # Claim before submitting. If the response is lost, never replay a paid turn.
-    tmp = marker.with_suffix(".tmp")
-    tmp.write_text(digest)
-    tmp.replace(marker)
-    await codex.call("turn/start", {
-        "threadId": thread_id,
-        "input": [{"type": "text", "text": NOTICE, "text_elements": []}],
-    })
+    status = await claim(pending, marker, validate, lambda: codex.idle(thread_id))
+    if status != "claimed":
+        return status
+    await codex.call(
+        "turn/start",
+        {
+            "threadId": thread_id,
+            "input": [{"type": "text", "text": NOTICE, "text_elements": []}],
+        },
+    )
     return "notified"
 
 
-async def watch(thread_id, state, selection, discover, action, probe=False):
+async def watch(
+    thread_id, state, selection, discover, action, probe=False, client_pid=None
+):
     thread_id = str(uuid.UUID(thread_id))
-    if not selection["peer"]:
-        raise ValueError("Select an approved conversation first")
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     socket = home / "app-server-control/app-server-control.sock"
-    folder = state / ".codex-wake"
-    folder.mkdir(mode=0o700, exist_ok=True)
-    key = hashlib.sha256(json.dumps(selection, sort_keys=True).encode()).hexdigest()
-    marker = folder / key
+    marker = marker_for(state, selection)
+    check_client = client_guard(client_pid) if client_pid is not None else None
 
     def validate():
+        if check_client:
+            check_client()
         try:
             current = discover()
         except (ValueError, KeyError, OSError):
@@ -104,22 +198,27 @@ async def watch(thread_id, state, selection, discover, action, probe=False):
         return status["pending"]
 
     async def poll():
-        async with aiohttp.ClientSession(connector=aiohttp.UnixConnector(path=str(socket))) as http:
-            async with http.ws_connect("http://localhost/") as ws:
-                codex = Codex(ws)
-                await codex.initialize()
-                if probe:
-                    validate()
-                    print("Thread:", "idle" if await codex.idle(thread_id) else "active")
-                    print("Unread:", bool(await pending()))
-                    return
-                return await tick(codex, thread_id, pending, marker, validate)
+        connector = aiohttp.UnixConnector(path=str(socket))
+        async with (
+            aiohttp.ClientSession(connector=connector) as http,
+            http.ws_connect("http://localhost/") as ws,
+        ):
+            codex = Codex(ws)
+            await codex.initialize()
+            if probe:
+                validate()
+                print("Thread:", "idle" if await codex.idle(thread_id) else "active")
+                print("Unread:", bool(await pending()))
+                return
+            return await tick(codex, thread_id, pending, marker, validate)
 
     with marker.with_suffix(".lock").open("a") as lock:
         if not probe:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         while True:
             try:
+                if check_client:
+                    check_client()
                 status = await asyncio.wait_for(poll(), 25)
                 if probe:
                     return

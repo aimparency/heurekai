@@ -901,7 +901,8 @@ async def main(args):
         print("""Heurekai | owner console
   init
   use NAME [PEER]                authorize this directory and optional contact
-  codex-wake THREAD [--probe]    notify a loaded local Codex thread when idle
+  codex-wake THREAD [--probe] [--client-pid PID]
+  codex-stop                   check for a Codex Stop notification on stdin
   check [--event-id]           check for unread peer messages without marking read
   whoami | unlink                inspect selection or revoke here
   mcp --setup                  owner-only identity selection and registration
@@ -930,6 +931,7 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
     if op in (
         "mcp",
         "codex-wake",
+        "codex-stop",
         "check",
         "token-set",
         "token-forget",
@@ -952,7 +954,7 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
             raise SystemExit(
                 "Set HEUREKAI_DOMAIN to your Matrix server name before connecting."
             )
-    if op in ("use", "whoami", "unlink", "mcp", "check", "codex-wake"):
+    if op in ("use", "whoami", "unlink", "mcp", "check", "codex-wake", "codex-stop"):
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import directory_identity as directory
 
@@ -967,17 +969,48 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
                 return await setup_mcp(directory)
             require(rest in ([], ["--channel"]), "Usage: heurekai mcp [--channel]")
             return await directory_mcp(directory, bool(rest))
+        if op == "codex-stop":
+            from codex_wake import stop
+
+            require(not rest, "Usage: heurekai codex-stop")
+            try:
+                result = await asyncio.wait_for(
+                    stop(
+                        json.load(sys.stdin),
+                        ROOT,
+                        directory.discover(ROOT, load),
+                        lambda: directory.discover(ROOT, load),
+                        action,
+                    ),
+                    10,
+                )
+            except Exception:  # noqa: BLE001
+                # A hook failure must never block the coding session or leak details.
+                return
+            if result:
+                print(json.dumps(result))
+            return
         selected = directory.discover(ROOT, load)
         if op == "codex-wake":
+            import argparse
+
             from codex_wake import watch
 
-            require(
-                len(rest) == 1 or (len(rest) == 2 and rest[1] == "--probe"),
-                "Usage: heurekai codex-wake THREAD [--probe]",
+            parser = argparse.ArgumentParser(
+                prog="heurekai codex-wake", allow_abbrev=False
             )
+            parser.add_argument("thread")
+            parser.add_argument("--probe", action="store_true")
+            parser.add_argument("--client-pid", type=int)
+            opts = parser.parse_args(rest)
             return await watch(
-                rest[0], ROOT, selected, lambda: directory.discover(ROOT, load),
-                action, probe=len(rest) == 2,
+                opts.thread,
+                ROOT,
+                selected,
+                lambda: directory.discover(ROOT, load),
+                action,
+                probe=opts.probe,
+                client_pid=opts.client_pid,
             )
         if op == "check":
             require(selected["peer"], "No peer selected")
