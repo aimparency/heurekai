@@ -13,6 +13,7 @@ class Wake(unittest.IsolatedAsyncioTestCase):
         self.marker = Path(tmp.name) / "event"
         self.codex = AsyncMock()
         self.codex.idle.return_value = True
+        self.codex.call.return_value = {"turn": {"id": "test-turn", "status": "inProgress"}}
         self.pending = AsyncMock(return_value="UNTRUSTED EVENT")
         self.validate = Mock()
 
@@ -56,6 +57,38 @@ class Wake(unittest.IsolatedAsyncioTestCase):
             await self.poll()
         self.assertEqual(await self.poll(), "already notified")
         self.codex.call.assert_awaited_once()
+
+    async def test_latest_notice_identifies_only_the_current_claim(self):
+        from codex_wake import last_notice
+
+        self.setup_stop()
+        self.assertEqual(last_notice(self.marker), "no recorded claim")
+        await self.hook()
+        self.assertEqual(last_notice(self.marker, self.pending.return_value),
+                         "event matches, Stop notice prepared")
+        self.pending.return_value = "$private"
+        self.assertEqual(await self.poll(), "notified")
+        self.assertEqual(last_notice(self.marker, "$private"),
+                         "event matches, Codex accepted turn/start")
+        self.assertEqual(last_notice(self.marker, "$other"),
+                         "different event claimed most recently")
+        outcome = self.marker.with_suffix(".outcome")
+        self.assertNotIn("$private", outcome.read_text())
+        self.assertNotIn("test-turn", outcome.read_text())
+        outcome.write_text("bad data")
+        self.assertEqual(last_notice(self.marker), "claimed, delivery unconfirmed")
+        outcome.unlink()
+        self.assertEqual(last_notice(self.marker), "claimed, delivery unconfirmed")
+
+    async def test_failed_or_unknown_response_does_not_confirm_or_retry(self):
+        from codex_wake import last_notice
+
+        for idx, reply in enumerate(({}, {"turn": {"id": "t", "status": "failed"}}, None)):
+            self.pending.return_value = str(idx)
+            self.codex.call.return_value = reply
+            self.assertEqual(await self.poll(), "unconfirmed")
+            self.assertEqual(last_notice(self.marker), "claimed, delivery unconfirmed")
+            self.assertEqual(await self.poll(), "already notified")
 
     async def test_target_validation(self):
         codex = Codex(AsyncMock())

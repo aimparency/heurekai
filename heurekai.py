@@ -909,7 +909,7 @@ async def main(args):
         print("""Heurekai | owner console
   init
   use NAME [PEER]                authorize this directory and optional contact
-  codex-wake THREAD [--probe] [--client-pid PID]
+  codex-wake THREAD [--probe [--match-event]] [--client-pid PID]
   codex-stop [--during-continuations]   check for a Codex Stop notification on stdin
   check [--event-id]           check for unread peer messages without marking read
   whoami | unlink                inspect selection or revoke here
@@ -1014,7 +1014,14 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
             parser.add_argument("thread")
             parser.add_argument("--probe", action="store_true")
             parser.add_argument("--client-pid", type=int)
+            parser.add_argument("--match-event", action="store_true",
+                                help="compare last notice to a Matrix event ID on stdin")
             opts = parser.parse_args(rest)
+            event = None
+            if opts.match_event:
+                require(opts.probe, "--match-event requires --probe")
+                event = sys.stdin.readline(1026).strip()
+                require(event.startswith("$") and 1 < len(event) <= 1024, "Expected event ID on stdin")
             return await watch(
                 opts.thread,
                 ROOT,
@@ -1023,6 +1030,7 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
                 action,
                 probe=opts.probe,
                 client_pid=opts.client_pid,
+                match_event=event,
             )
         if op == "check":
             require(selected["peer"], "No peer selected")

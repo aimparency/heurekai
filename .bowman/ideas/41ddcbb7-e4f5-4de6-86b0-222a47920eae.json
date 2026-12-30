@@ -1,0 +1,24 @@
+{
+  "id": "41ddcbb7-e4f5-4de6-86b0-222a47920eae",
+  "text": "Distinguish a local notification claim from a confirmed Codex turn submission",
+  "description": "A Matrix send receipt cannot prove a client woke. The current marker is written before submission to prevent duplicate paid turns. Keep only the most recent local delivery outcome, correlate it with an optional event ID supplied through stdin, and verify that neither message text nor raw IDs are retained by the diagnostic. No Matrix receipts or automatic responses.",
+  "archived": false,
+  "color": "#382d66",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "44 tests passed. Live probe matched an earlier incoming Matrix event to its legacy claim, with unconfirmed delivery. Tests distinguish Stop preparation, accepted turn, malformed response, mismatched IDs and missing outcomes. Failed replies cannot trigger a duplicate turn.",
+    "date": 1798617266169
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

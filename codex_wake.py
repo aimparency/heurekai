@@ -149,7 +149,26 @@ def eligibility(marker, event, now):
     return "cooldown" if len(times) >= 5 else "eligible", digest, times
 
 
-async def claim(pending, marker, validate, idle=None):
+def last_notice(marker, event=None):
+    """Report only fixed labels, even if local diagnostic data is damaged."""
+    if not marker.is_file():
+        return "no recorded claim"
+    digest = marker.read_text()
+    if event is not None and hashlib.sha256(event.encode()).hexdigest() != digest:
+        return "different event claimed most recently"
+    prefix = "event matches, " if event is not None else ""
+    try:
+        record = json.loads(marker.with_suffix(".outcome").read_text())
+    except (OSError, ValueError):
+        record = None
+    if record == [digest, "stop"]:
+        return prefix + "Stop notice prepared"
+    if record == [digest, "accepted"]:
+        return prefix + "Codex accepted turn/start"
+    return prefix + "claimed, delivery unconfirmed"
+
+
+async def claim(pending, marker, validate, idle=None, submit=None):
     # Serialize sync and claim with Stop, separate from the listener lifetime lock.
     with marker.with_suffix(".claim").open("a") as lock:
         try:
@@ -172,6 +191,19 @@ async def claim(pending, marker, validate, idle=None):
         tmp.replace(marker.with_suffix(".times"))
         tmp.write_text(digest)
         tmp.replace(marker)
+        # Keep the claim lock until the outcome belongs to this exact event.
+        outcome = marker.with_suffix(".outcome")
+        try:
+            outcome.unlink(missing_ok=True)
+        except OSError:
+            pass
+        if submit and not await submit():
+            return "unconfirmed"
+        try:
+            tmp.write_text(json.dumps([digest, "accepted" if submit else "stop"]))
+            tmp.replace(outcome)
+        except OSError:
+            pass  # Diagnostics must not prevent a Stop notice or cause a retry.
         return "claimed"
 
 
@@ -234,26 +266,36 @@ async def tick(codex, thread_id, pending, marker, validate):
     validate()
     if not await codex.idle(thread_id):
         return "busy"
-    status = await claim(pending, marker, validate, lambda: codex.idle(thread_id))
-    if status != "claimed":
-        return status
-    await codex.call(
-        "turn/start",
-        {
-            "threadId": thread_id,
-            "input": [{"type": "text", "text": NOTICE, "text_elements": []}],
-        },
-    )
-    return "notified"
+
+    async def submit():
+        response = await codex.call(
+            "turn/start",
+            {
+                "threadId": thread_id,
+                "input": [{"type": "text", "text": NOTICE, "text_elements": []}],
+            },
+        )
+        turn = response.get("turn") if isinstance(response, dict) else None
+        return (
+            isinstance(turn, dict)
+            and isinstance(turn.get("id"), str)
+            and bool(turn["id"])
+            and turn.get("status") in ("inProgress", "completed")
+        )
+
+    status = await claim(pending, marker, validate, lambda: codex.idle(thread_id), submit)
+    return "notified" if status == "claimed" else status
 
 
 async def watch(
-    thread_id, state, selection, discover, action, probe=False, client_pid=None
+    thread_id, state, selection, discover, action, probe=False, client_pid=None, match_event=None
 ):
     thread_id = str(uuid.UUID(thread_id))
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     socket = home / "app-server-control/app-server-control.sock"
     marker = marker_for(state, selection)
+    if probe:
+        print("Last local notice:", last_notice(marker, match_event))
     check_client = client_guard(client_pid) if client_pid is not None else None
 
     def validate():
@@ -301,7 +343,9 @@ async def watch(
                 if probe:
                     return
                 if status == "notified":
-                    print("Heurekai notified the idle Codex thread.", flush=True)
+                    print("Codex accepted the Heurekai notification turn.", flush=True)
+                elif status == "unconfirmed":
+                    print("Heurekai notification turn unconfirmed. Check unread messages.", flush=True)
             except EndWatch as exc:
                 if probe:
                     raise ValueError(str(exc)) from None

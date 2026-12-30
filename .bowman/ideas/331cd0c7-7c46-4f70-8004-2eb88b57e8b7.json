@@ -99,6 +99,16 @@
       "weight": 1,
       "hypothesis": "Binding the private directory gateway to its attached client prevents lost access during long coding sessions while preserving the standalone socket deadline.",
       "reflection": "The local MCP and owner gateway already run in one process. Calling the same restricted operations directly keeps the session tied to stdio without extending the lifetime of a separately accessible socket."
+    },
+    {
+      "ideaId": "41ddcbb7-e4f5-4de6-86b0-222a47920eae",
+      "relativePosition": [
+        -3.66,
+        -0.82
+      ],
+      "weight": 1,
+      "hypothesis": "An owner can match the sender’s event to local Stop or idle-turn evidence without adding an agent protocol or sending additional messages.",
+      "reflection": "A local event digest can correlate the latest claim with a sender’s existing event ID, even after read. Stop preparation and API confirmation provide different evidence. Neither proves a human or model read the content."
     }
   ],
   "supportedIdeas": [],

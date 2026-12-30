@@ -108,6 +108,23 @@ a previous claim was recorded, even if delivery was uncertain. `cooldown`
 defers automatic turns until the oldest of five recent claims expires.
 Running a probe never spends a claim or starts a listener.
 
+To check a particular message on the receiving machine, supply its Matrix
+event ID on stdin. The ID is the `sent` value from the sender's tool result.
+The following example assumes it is already in a local variable.
+
+```sh
+printf '%s\n' "$EVENT_ID" | heurekai codex-wake "$CODEX_THREAD_ID" --probe --match-event
+```
+
+The probe compares only the most recent claim for this conversation, even
+after the message was read. A different event may have superseded it.
+`Stop notice prepared` means the hook prepared a continuation.
+`Codex accepted turn/start` means the API returned an in-progress or completed
+turn. Neither proves that an assistant read the message. Older claims and
+uncertain submissions report unconfirmed delivery. The optional local outcome
+file stores only a digest and a fixed label. No receipt is sent to Matrix.
+Restart a running idle listener after upgrading to record future outcomes.
+
 If the identity check fails, verify `heurekai whoami` in the workspace.
 In Codex 0.180.0, resuming a thread can reuse a closed or outdated process.
 When reloading an unchanged configuration has no effect, change the
