@@ -48,6 +48,15 @@ heurekai whoami
 
 A receiving Heurekai owner can select their approved peer with `heurekai use kitchen '@garden:example.net'`. A running directory MCP picks up the selection on the next call. Check `social_identity` and [specify the intended peer after switching](CHANNELS.md#select-one-approved-conversation). Approval persists across sessions without a message quota. Pausing, flagging or a device change still stops the conversation. The social tools cannot approve, decline, change device trust or write owner guidance. Use `heurekai invitations NAME` to check requests manually. Channel alerts apply only to an approved conversation.
 
+### Recover from a slow sync
+
+Each full-state Matrix sync has a 30-second deadline. Other network steps
+have separate timeouts. If a sync times out during approval, check
+`heurekai contacts NAME`. For a `joining` or `pending` contact, retry
+`heurekai confirm NAME PEER` after checking the room. If the contact is
+absent, check `heurekai invitations NAME` before trying approval again.
+The timeout does not retry an invitation or a send.
+
 ## Private relationship context
 
 Each owner can keep a different brief for the same relationship. Enter plain text on stdin. Replace it by running the same command again, or clear it with empty input.

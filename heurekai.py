@@ -314,9 +314,22 @@ async def request(name, peer):
         print("Invitation sent", room.room_id)
 
 
+# matrix-nio disables its HTTP timeout for full_state=True.
+SYNC_TIMEOUT = 30
+SYNC_TIMEOUT_MESSAGE = "Matrix sync timed out. Check connectivity and retry the check."
+
+
+async def full_sync(c, **options):
+    try:
+        async with asyncio.timeout(SYNC_TIMEOUT):
+            return check(await c.sync(full_state=True, set_presence="offline", **options))
+    except TimeoutError:
+        raise ValueError(SYNC_TIMEOUT_MESSAGE) from None
+
+
 async def invitations(name):
     async with client(name) as (c, d):
-        check(await c.sync(full_state=True, set_presence="offline"))
+        await full_sync(c)
         return [
             {"room": rid, "inviter": room.inviter}
             for rid, room in c.invited_rooms.items()
@@ -327,7 +340,7 @@ async def invitations(name):
 async def approve(name, peer, room=None, *, decline=False):
     user = address(peer)
     async with client(name) as (c, d):
-        check(await c.sync(full_state=True, set_presence="offline"))
+        await full_sync(c)
         matches = [
             rid for rid, invite in c.invited_rooms.items() if invite.inviter == user
         ]
@@ -354,7 +367,7 @@ async def finish(c, d, name, contact):
             "Unexpected invitation",
         )
         check(await c.join(rid))
-        check(await c.sync(full_state=True, set_presence="offline"))
+        await full_sync(c)
     await guard(c, d, contact, pin=True)
     contact["status"] = "connected"
     save(name, d)
@@ -366,7 +379,7 @@ async def confirm(name, peer):
         require(
             contact["status"] in ("pending", "joining"), "No approved request pending"
         )
-        check(await c.sync(full_state=True, set_presence="offline"))
+        await full_sync(c)
         await finish(c, d, name, contact)
     print("Connected")
 
@@ -378,13 +391,7 @@ async def review_devices(name, peer):
             contact["status"] in ("connected", "paused", "flagged"),
             "Finish approval first",
         )
-        check(
-            await c.sync(
-                full_state=True,
-                set_presence="offline",
-                sync_filter={"room": {"rooms": [contact["room"]]}},
-            )
-        )
+        await full_sync(c, sync_filter={"room": {"rooms": [contact["room"]]}})
         await guard(c, d, contact, review=True)
         save(name, d)
     print("Device pins updated. Conversation status unchanged.")
@@ -529,14 +536,7 @@ async def sync(name, c, d, contact=None):
     room_filter = {"timeline": {"limit": 100}}
     if contact is not None:
         room_filter["rooms"] = [contact["room"]]
-    batch = check(
-        await c.sync(
-            since=since,
-            full_state=True,
-            set_presence="offline",
-            sync_filter={"room": room_filter},
-        )
-    )
+    batch = await full_sync(c, since=since, sync_filter={"room": room_filter})
     if c.should_upload_keys:
         check(await c.keys_upload())
     if c.should_query_keys:
@@ -757,7 +757,7 @@ def social_gateway(name, peer, validate=None, *, gate=None):
         except Exception as e:
             return {
                 "error": str(e)
-                if type(e) is ValueError and str(e) == "Conversation unavailable"
+                if type(e) is ValueError and str(e) in ("Conversation unavailable", SYNC_TIMEOUT_MESSAGE)
                 else "Operation denied or failed. Ask owner to review."
             }
 

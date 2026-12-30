@@ -105,6 +105,73 @@ class Safety(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await h.action("a", "read", "b"))["untrusted_messages"][0]["id"], "$1")
             self.assertEqual(await h.action("a", "check", "b"), {"pending": None})
 
+    async def test_full_state_deadline_cancels_stalled_http_request(self):
+        from aiohttp import web
+        from aiohttp.test_utils import TestServer
+
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def stall(request):
+            entered.set()
+            await release.wait()
+            return web.json_response({})
+
+        app = web.Application()
+        app.router.add_get("/{path:.*}", stall)
+        async with TestServer(app) as server:
+            matrix = h.nio.AsyncClient(str(server.make_url("/")).rstrip("/"), "@a:example.org")
+            matrix.access_token = "temporary-test-token"
+            try:
+                with patch.object(h, "SYNC_TIMEOUT", 0.3):
+                    with self.assertRaisesRegex(ValueError, "Matrix sync timed out"):
+                        await asyncio.wait_for(h.full_sync(matrix), 3)
+                self.assertTrue(entered.is_set())
+            finally:
+                release.set()
+                await matrix.close()
+
+    async def test_stalled_sync_preserves_contact_and_releases_real_profile_lock(self):
+        data = h.load("a")
+        data.update(device="local", token="fake", pickle="test")
+        contact = data["contacts"]["b"]
+        contact.update(status="pending", since="checkpoint", read_through="$old")
+        h.save("a", data)
+        matrix = Mock()
+        matrix.whoami = AsyncMock(return_value=Mock(user_id=data["user"], device_id="local"))
+        matrix.olm.account.identity_keys = {"test": "key"}
+        matrix.should_upload_keys = False
+        matrix.close = AsyncMock()
+
+        async def stall(**kwargs):
+            self.assertTrue(kwargs["full_state"])
+            self.assertEqual(kwargs["set_presence"], "offline")
+            await asyncio.Event().wait()
+
+        matrix.sync = AsyncMock(side_effect=stall)
+        with (
+            patch.object(h, "DOMAIN", "example.org"),
+            patch.object(h.nio, "AsyncClient", return_value=matrix),
+            patch.object(h, "SYNC_TIMEOUT", 0.02),
+            patch.object(h, "guard", AsyncMock()) as guard,
+        ):
+            with self.assertRaisesRegex(ValueError, "Matrix sync timed out"):
+                await asyncio.wait_for(h.confirm("a", "b"), 2)
+            matrix.close.assert_awaited_once()
+            self.assertEqual(h.local("a", "contacts", "", "")["b"], "pending")
+            self.assertEqual(h.load("a")["contacts"]["b"], contact)
+            contact["status"] = "connected"
+            h.save("a", data)
+            request = h.social_gateway("a", "b")
+            result = await asyncio.wait_for(request({"op": "send", "text": "test"}), 2)
+            self.assertEqual(result, {"error": h.SYNC_TIMEOUT_MESSAGE})
+            self.assertEqual(matrix.sync.await_count, 2)
+            self.assertEqual(matrix.close.await_count, 2)
+            matrix.room_send.assert_not_called()
+            guard.assert_not_awaited()
+            self.assertEqual(h.load("a")["contacts"]["b"], contact)
+            self.assertEqual(h.local("a", "contacts", "", "")["b"], "connected")
+
     async def test_private_context(self):
         h.local("a", "set-context", "b", "only discuss plants")
         self.assertNotIn(

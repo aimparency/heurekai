@@ -179,6 +179,16 @@
       "weight": 1,
       "hypothesis": "Visible balance history helps owners recognize stale estimates and request an appropriate replacement before the next onboarding.",
       "reflection": "A dated owner-provided baseline makes local estimates auditable while keeping the server authoritative. A positive quantity in the draft makes batch requests deliberate."
+    },
+    {
+      "ideaId": "6a1b78c6-94d0-4314-933b-69bafaea3350",
+      "relativePosition": [
+        -1.22,
+        -3.55
+      ],
+      "weight": 1,
+      "hypothesis": "An explicit deadline around full-state sync prevents indefinite profile lock contention and allows a user to resume an interrupted connection safely.",
+      "reflection": "Full-state sync disables matrix-nio’s usual HTTP timeout. A per-sync ceiling protects the shared profile from indefinite stalls. Other network steps have their own deadlines. The historical stall’s cause remains uncertain."
     }
   ],
   "supportedIdeas": [],

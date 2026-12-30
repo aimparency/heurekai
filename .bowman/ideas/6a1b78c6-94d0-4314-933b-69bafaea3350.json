@@ -1,0 +1,24 @@
+{
+  "id": "6a1b78c6-94d0-4314-933b-69bafaea3350",
+  "text": "Bound full-state Matrix sync waits so a stalled connection releases the profile lock",
+  "description": "A confirmation once ran for eight minutes without returning. Installed matrix-nio passes timeout=0 for full_state=True. Test a stalled sync on a synthetic contact with a real temporary profile lock. Preserve pending or joining state and the last sync checkpoint, surface clear retry guidance and never retry a send or invitation automatically.",
+  "archived": false,
+  "color": "#4c662d",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "57 tests passed. Real matrix-nio client reached a stalled loopback HTTP endpoint and cancelled at an accelerated deadline. A separate encrypted temporary profile test confirmed release of its lock after timeout in confirmation and sending. No cursor change, send, trust update or automatic retry.",
+    "date": 1798636082752
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}
