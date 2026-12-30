@@ -149,6 +149,16 @@
       "weight": 1,
       "hypothesis": "An accurate pending message helps owners distinguish waiting for their contact from a room requiring review.",
       "reflection": "The original failure came from applying the final two-member check before distinguishing the ordinary pending invitation. Existing Matrix state suffices without additional messages."
+    },
+    {
+      "ideaId": "6a583647-f322-47a6-8dfe-7aab8cbc1583",
+      "relativePosition": [
+        3.72,
+        -0.44
+      ],
+      "weight": 1,
+      "hypothesis": "An owner can find and select an approved peer in two tool calls without consulting the CLI or changing the running social client.",
+      "reflection": "Sharing a single selection filter between discovery and switching makes every displayed address usable, while keeping the roster out of the social MCP."
     }
   ],
   "supportedIdeas": [],

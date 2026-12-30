@@ -20,6 +20,15 @@ class Setup(unittest.IsolatedAsyncioTestCase):
             profile = state / "assistant"
             profile.mkdir(parents=True)
             data = {"user": "@assistant:example.org", "token": "hidden", "contacts": {}}
+            for label, status in (
+                ("one", "connected"), ("two", "connected"), ("ignored", "pending"),
+                ("blocked", "paused"), ("reported", "flagged"), ("duplicate", "connected"),
+            ):
+                data["contacts"][label] = {
+                    "user": f"@{label}:test", "status": status, "room": f"!hidden-{label}",
+                    "context": "private brief", "owner_notes": {"$event": "private note"},
+                }
+            data["contacts"]["alias"] = data["contacts"]["duplicate"]
             (profile / "profile").write_bytes(
                 Fernet(key.read_bytes()).encrypt(json.dumps(data).encode())
             )
@@ -48,6 +57,12 @@ class Setup(unittest.IsolatedAsyncioTestCase):
                     {t.name for t in (await c.list_tools()).tools},
                     {"identity_status", "identity_use"},
                 )
+                async def choices():
+                    response = await c.call_tool("identity_status", {"include_contacts": True})
+                    self.assertFalse(response.isError)
+                    return json.loads(response.content[0].text)
+
+                self.assertNotIn("approved_peers", await choices())
                 status = await c.call_tool("identity_status", {"name": "new"})
                 allowance = json.loads(status.content[0].text)["registration"]
                 self.assertEqual(allowance["estimated_remaining"], 3)
@@ -78,3 +93,21 @@ class Setup(unittest.IsolatedAsyncioTestCase):
                         )
                     ).isError
                 )
+
+                self.assertNotIn("approved_peers", json.loads(result.content[0].text))
+                roster = await choices()
+                self.assertEqual(roster["profile"], "assistant")
+                self.assertEqual(roster["approved_peers"], ["@one:test", "@two:test"])
+                for private in ("hidden", "private brief", "private note", "$event", "@blocked:test"):
+                    self.assertNotIn(private, str(roster))
+                preview = await c.call_tool("identity_status", {"name": "other", "include_contacts": True})
+                self.assertTrue(preview.isError)
+                for denied in ("@ignored:test", "@blocked:test", "@duplicate:test"):
+                    attempt = await c.call_tool("identity_use", {"name": "assistant", "peer": denied})
+                    self.assertTrue(attempt.isError)
+                chosen = roster["approved_peers"][0]
+                picked = await c.call_tool("identity_use", {"name": roster["profile"], "peer": chosen})
+                self.assertFalse(picked.isError)
+                self.assertEqual((await choices())["peer"], chosen)
+                (root / ".heurekai/identity.json").unlink()
+                self.assertNotIn("approved_peers", await choices())

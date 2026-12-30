@@ -65,9 +65,9 @@ Directory MCP sessions last until the client closes stdio. A background Codex da
 Launch `heurekai mcp --setup` from the directory in a trusted, owner-only MCP client. It works before the directory has an identity. Its two tools use the server process working directory. No path argument is accepted.
 
 - `identity_status(name="assistant")` previews the directory, local profile and proposed address. It does not check remote availability.
+- `identity_status(include_contacts=true)` shows the bound `profile`, current `peer` and selectable `approved_peers` in the original workspace. It reads local state only. Use this separately from a name preview. The social MCP cannot list contacts.
 - `identity_use(name="assistant")` selects an existing profile without a peer.
 - `identity_use(name="assistant", create=true)` registers a new profile with the saved grant, initializes its device and selects it. Only use this after the human approves spending a registration.
-
 - In an already bound profile, `identity_use(name="assistant", peer="@garden:example.org")` selects a connected contact. Use `peer=""` to clear the selection. This cannot approve invitations or change profiles.
 
 Keep setup separate from incoming channels and require confirmation for owner actions. Setup refuses to replace an existing identity. If registration is interrupted, check the account and profile before retrying. A running directory MCP can discover its first authorized identity after setup. Messaging requires selecting an approved peer.

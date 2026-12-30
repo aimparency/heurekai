@@ -1,0 +1,24 @@
+{
+  "id": "6a583647-f322-47a6-8dfe-7aab8cbc1583",
+  "text": "Show selectable contacts in the owner setup MCP before switching conversations",
+  "description": "The owner can switch an existing local MCP session using identity_use but has to know both the profile name and exact Matrix ID. Test opt-in identity_status discovery for the bound directory only. List only uniquely selectable approved addresses. No lookup of remote people, conversation text, notes, room IDs, or credentials.",
+  "archived": false,
+  "color": "#662d65",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "52 tests passed. Real stdio setup lists only uniquely selectable connected contacts on explicit request. Default, preview and unlinked responses disclose no directory roster. Tested selecting a returned peer, ambiguous and non-connected addresses, and absence of room IDs, credentials and notes. Setup catalog 714 to 811 UTF-8 bytes.",
+    "date": 1798635577719
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

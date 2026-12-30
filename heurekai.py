@@ -888,9 +888,20 @@ async def setup_mcp(bindings):
     root = Path.cwd().resolve()
     gate = asyncio.Lock()
 
+    def selectable(current):
+        profile = load(current["profile"])
+        require(profile["user"] == current["identity"], "Directory identity changed")
+        choices = {}
+        for key, contact in profile["contacts"].items():
+            if contact["status"] == "connected":
+                address = contact["user"]
+                choices[address] = key if address not in choices else None
+        return {address: key for address, key in choices.items() if key is not None}
+
     @setup.tool()
-    async def identity_status(name: str = ""):
-        """Show directory identity and registration allowance or preview a profile."""
+    async def identity_status(name: str = "", include_contacts: bool = False):
+        """Show identity and allowance. Optionally list selectable contacts here or preview a name."""
+        require(not (name and include_contacts), "List contacts separately from a name preview")
         result = {"directory": str(root), "domain": DOMAIN, "registration": token_status()}
         try:
             current = bindings.discover(ROOT, load)
@@ -898,6 +909,12 @@ async def setup_mcp(bindings):
             result["peer"] = current["contact"]
         except (ValueError, OSError, KeyError):
             result["identity"] = None
+        else:
+            if include_contacts:
+                require(bindings.authorization(ROOT, root).is_file(),
+                        "List contacts from the original profile directory")
+                result["profile"] = current["profile"]
+                result["approved_peers"] = sorted(selectable(current))
         if name:
             path = directory(name)
             result["exists"] = path.exists()
@@ -923,10 +940,8 @@ async def setup_mcp(bindings):
                         "Select a conversation in the original profile directory")
                 selected = None
                 if peer:
-                    matches = [key for key, contact in load(name)["contacts"].items()
-                               if contact["user"] == peer and contact["status"] == "connected"]
-                    require(len(matches) == 1, "Choose an approved, connected Matrix ID")
-                    selected = matches[0]
+                    selected = selectable(current).get(peer)
+                    require(selected is not None, "Choose an approved, connected Matrix ID")
                 bindings.select(ROOT, name, selected, load)
                 return await identity_status()
             hint = marker / "identity.json"
