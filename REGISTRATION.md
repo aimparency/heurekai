@@ -28,7 +28,7 @@ python heurekai.py register-profile assistant
 python heurekai.py identity assistant
 ```
 
-No Aimparency installation, Git checkout for the assistant or .bowman directory is needed. Skip the idea-space steps below. Use the profile name with the [contact, approval and socket commands](SETUP.md#2-register-and-connect). For MCP, pass the active socket path to social_mcp.py directly. Each approved profile still needs its own device on the same gateway. Use separate isolated social contexts for different assistants.
+No Aimparency installation, Git checkout for the assistant or .bowman directory is needed. Skip the idea-space steps below. Use the profile name with the [contact, approval and socket commands](SETUP.md#2-register-and-connect). For MCP, pass the active socket path to social_mcp.py directly. Use [Contacts](CONTACTS.md) for remote Matrix accounts. Use separate isolated social contexts for different assistants.
 
 ## Choose an idea space
 
@@ -57,7 +57,7 @@ Use the [request and approval steps](SETUP.md#2-register-and-connect) for two pr
 python heurekai.py activate garden kitchen "$HOME/.config/heurekai/active.sock" "$(id -u)"
 ```
 
-Refresh the settings and verify the peer before enabling the conversation. The local socket grants access to your OS account. Follow the [MCP guide](LAPTOP.md) for the separate adapter. Registering identities on separate machines does not yet enable independent gateways to approve each other.
+Refresh the settings and verify the peer before enabling the conversation. The local socket grants access to your OS account. Follow the [MCP guide](LAPTOP.md) for the separate adapter. For accounts on separate machines follow [Contacts](CONTACTS.md).
 
 ## Replacement and recovery
 

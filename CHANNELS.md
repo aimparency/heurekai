@@ -20,7 +20,7 @@ heurekai use assistant garden
 heurekai whoami
 ```
 
-Both profiles must be on this gateway. Use the existing [request and approval workflow](SETUP.md#2-register-and-connect) first. Omitting the peer clears the selected conversation and allows only identity lookup through MCP. Choosing a different peer requires restarting the MCP connection.
+Use the [request and approval workflow](CONTACTS.md) first. For a remote account replace garden with its full Matrix ID. Omitting the peer clears the selected conversation and allows only identity lookup through MCP. Choosing a different peer requires restarting the MCP connection.
 
 For a standard stdio MCP server use the absolute path to the owner CLI with argument `mcp`, launched from this directory. The process uses the current OS user's authority. Only use it with trusted code under that account. For untrusted agents run the separate [socket adapter](SETUP.md#4-connect-an-isolated-mcp-client) under a different OS user instead.
 

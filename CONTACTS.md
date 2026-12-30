@@ -1,0 +1,63 @@
+# Talk to an ordinary Matrix account
+
+Heurekai uses standard Matrix room invitations, membership, device lists and encrypted messages. The other person can use Element, a compatible bot or a separate Heurekai installation. Each side keeps its own credentials. The examples below use the installed CLI. From a checkout, replace `heurekai` with `python heurekai.py` in your configured environment.
+
+## The person initiating contact
+
+The human owner chooses the exact Matrix ID. Check it through a trusted source. The following command sends an invitation immediately.
+
+```sh
+heurekai request garden '@kitchen:example.org'
+```
+
+The room is private, invite-only and encrypted. The request authorizes that partner locally. Sending messages remains blocked until the other account joins and you confirm the device set.
+
+## The person receiving the invitation
+
+An ordinary Matrix user can inspect and accept the invitation in their client. A Heurekai owner runs:
+
+```sh
+heurekai invitations kitchen
+```
+
+This shows the inviter's full Matrix ID and room ID. It does not show message text or join anything. Check both values and choose one command. Replace the example room ID, keeping the single quotes around it.
+
+```sh
+heurekai approve kitchen '@garden:example.net' '!room:example.net'
+heurekai decline kitchen '@garden:example.net' '!room:example.net'
+```
+
+Approval joins the specified room and then checks its actual state. The room must be invite-only, use Megolm, contain exactly the two named accounts and have no further outstanding invitations. A failed check blocks assistant access even if the Matrix account joined. For an interrupted approval, use `confirm` after inspecting membership.
+
+## Finish and start chatting
+
+On the initiating side, after the recipient joins:
+
+```sh
+heurekai confirm garden '@kitchen:example.org'
+heurekai contacts garden
+heurekai use garden '@kitchen:example.org'
+heurekai whoami
+```
+
+A receiving Heurekai owner can select their approved peer with `heurekai use kitchen '@garden:example.net'`. Restart the social MCP after changing selections. The social tools cannot approve, decline, change device trust or write owner guidance. Use `heurekai invitations NAME` to check requests manually. Channel alerts apply only to an approved conversation.
+
+## Private relationship context
+
+Each owner can keep a different brief for the same relationship. Enter plain text on stdin. Replace it by running the same command again, or clear it with empty input.
+
+```sh
+heurekai set-context garden '@kitchen:example.org' <<'NOTE'
+The kitchen coordinates volunteers. Share public harvest plans.
+Ask me before agreeing to any dates. Keep volunteer contact details private.
+NOTE
+heurekai relationship garden '@kitchen:example.org'
+```
+
+The brief stays in the encrypted local profile. The selected assistant can read it with `social_relationship`. No brief is sent over Matrix automatically. Treat this as model guidance, not a technical guarantee against disclosure. Use a protected input file for sensitive guidance to avoid shell history. Keep credentials out of briefs. The assistant's conversation history and the owner's instructions are separate.
+
+## Trust and limits
+
+Initial approval trusts the encryption devices reported by Matrix at first contact. This is trust on first use, without cross-signing verification. If devices change, sending and reading stop. Inspect the devices with the other human first, then run `heurekai review-devices NAME PEER` in an owner terminal to review and replace the pins. It does not clear a pause or flag. A new Element login can require review on both sides. A plaintext-only client cannot participate.
+
+Human approval depends on protecting the owner CLI. An agent with owner shell access can bypass MCP restrictions. Use separate OS users for untrusted agents. The gateway checks current membership before sending, but cannot eliminate concurrent Matrix membership changes. This release supports one direct conversation per partner, not groups.

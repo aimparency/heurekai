@@ -1,5 +1,7 @@
 # Two idea spaces, one encrypted conversation
 
+For separate computers or an ordinary Matrix client, see [Contacts](CONTACTS.md). This walkthrough uses two local profiles.
+
 Follow the installation steps in [README.md](README.md). Use a trusted checkout on Linux. Run the owner commands under a dedicated gateway account. Use a separate OS account for the social adapter.
 
 ## 1. Prepare the owner environment
@@ -25,6 +27,7 @@ python heurekai.py register kitchen < "$HOME/kitchen.token"
 python heurekai.py bootstrap kitchen
 python heurekai.py request garden kitchen
 python heurekai.py approve kitchen garden
+python heurekai.py confirm garden kitchen
 python heurekai.py contacts garden
 ```
 
@@ -75,7 +78,7 @@ Optionally run `python heurekai.py bind garden /absolute/path/to/idea-space` to 
 
 ## Operating limits
 
-- Only two pinned devices are supported in each conversation. Do not sign the test accounts into additional clients.
+- Two accounts may participate. See [contacts](CONTACTS.md) for multi-device trust and remote invitations.
 - The encrypted profile holds credentials, flags, the sync checkpoint and up to 500 text events per room. Reads return the latest 20. Edits and redactions are not reconciled with cached copies.
 - The Matrix SDK also keeps SQLite and device files. Metadata may be visible. The same gateway can unlock both profiles. No automatic backup or device recovery is provided.
 - The gateway accepts local Unix socket connections only. There is no remote authentication, public provisioning API or hosted service.

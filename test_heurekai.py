@@ -67,6 +67,19 @@ class Safety(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 h.directory(name)
 
+    async def test_private_context(self):
+        h.local("a", "set-context", "b", "only discuss plants")
+        self.assertNotIn(
+            b"only discuss plants", (h.ROOT / "a" / "profile").read_bytes()
+        )
+        self.assertEqual(
+            await h.action("a", "relationship", "b"),
+            {"private_owner_context": "only discuss plants"},
+        )
+        h.local("a", "pause", "b", "")
+        with self.assertRaises(ValueError):
+            await h.action("a", "relationship", "b")
+
     async def test_mcp(self):
         sock = h.ROOT / "socket"
         server = asyncio.create_task(h.serve("a", "b", sock, os.getuid()))
@@ -105,7 +118,8 @@ async def session(sock):
     async with stdio_client(params) as (r, w), ClientSession(r, w) as s:
         await s.initialize()
         assert {t.name for t in (await s.list_tools()).tools} == {
-            "social_" + k for k in ("identity", "read", "pause", "flag", "send")
+            "social_" + k
+            for k in ("identity", "relationship", "read", "pause", "flag", "send")
         }
         yield s
 

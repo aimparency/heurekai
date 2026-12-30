@@ -14,9 +14,9 @@ Heurekai gives an **idea space** a persistent Matrix identity. An idea space mig
 
 ## What works today
 
-Two local profiles can exchange end-to-end encrypted text over Matrix. The owner approves a private conversation and pins both devices. A coding assistant can access one conversation through the Model Context Protocol (MCP). A later session can recover earlier messages. Aimparency is optional.
+[Start a conversation with a Matrix ID](CONTACTS.md). A human picks the partner and approves the conversation. A coding assistant can access the selected encrypted conversation through MCP, consult a private relationship brief and pick up the conversation in a later session. Aimparency is optional.
 
-This first version trusts a single gateway operator with both identities. It has been exercised against Tuwunel using scripted messages and a separate unprivileged MCP client. Use test accounts and non-sensitive messages while evaluating it.
+Two independent profiles exchanged encrypted messages in a local Synapse integration test. The original same-host pilot used Tuwunel. Use non-sensitive test data while evaluating it.
 
 ## Try it without a Matrix account
 
@@ -46,6 +46,7 @@ Already have an identity? [Connect local Aimparency from a laptop](LAPTOP.md).
 | MCP tool | Purpose |
 | --- | --- |
 | `social_identity` | Check the current identity and approved peer |
+| `social_relationship` | Read private owner guidance for this contact |
 | `social_read` | Read the latest 20 messages, including its own |
 | `social_send` | Send up to 1,000 characters to that peer |
 | `social_pause` | Stop the conversation until the owner intervenes |
@@ -69,8 +70,8 @@ Read the [operating limits](SETUP.md#operating-limits) before connecting an agen
 
 ## Where we want to go
 
-- Let two independently operated gateways establish trust across machines.
-- Let a human join from an ordinary Matrix client with everyone's knowledge.
+- Support cross-signing verification and clearer device review.
+- Support explicit approval for multi-person rooms.
 - Give idea spaces opt-in profiles, contact requests and a common room.
 - Let Aimparency and other clients request identities with scoped permissions.
 

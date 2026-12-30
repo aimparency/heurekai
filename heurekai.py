@@ -210,19 +210,33 @@ async def client(name, peer=None):
             await c.close()
 
 
-def card(d):
-    return {k: d[k] for k in ("user", "device", "keys")}
+def address(peer):
+    # A legacy local alias is optional. Only the Matrix ID crosses this boundary.
+    user = peer if peer.startswith("@") else load(peer)["user"]
+    require(
+        len(user.encode()) <= 255 and re.fullmatch(r"@[^:\s]+:[^\s]+", user),
+        "Expected a Matrix user ID",
+    )
+    return user
+
+
+def available(d, user):
+    require(user != d["user"], "Same identity")
+    require(
+        all(x["user"] != user for x in d["contacts"].values()),
+        "Already known. Review the existing conversation.",
+    )
 
 
 async def request(name, peer):
-    require(name != peer, "Same identity")
-    other = load(peer)
+    user = address(peer)
     async with client(name) as (c, d):
+        available(d, user)
         require(peer not in d["contacts"], "Already requested")
         room = check(
             await c.room_create(
                 is_direct=True,
-                invite=[other["user"]],
+                invite=[user],
                 preset=nio.RoomPreset.private_chat,
                 initial_state=[
                     {
@@ -238,41 +252,88 @@ async def request(name, peer):
                 ],
             )
         )
-        d["contacts"][peer] = dict(**card(other), room=room.room_id, status="pending")
+        d["contacts"][peer] = dict(user=user, room=room.room_id, status="pending")
         save(name, d)
         print("Invitation sent", room.room_id)
 
 
-async def approve(name, peer):
-    other = load(peer)
-    link = other["contacts"][name]
-    require(link["status"] == "pending", "No pending request")
-    rid = link["room"]
+async def invitations(name):
     async with client(name) as (c, d):
-        require(all(link[k] == v for k, v in card(d).items()), "Identity mismatch")
-        check(await c.sync(full_state=True))
-        if rid not in c.rooms:
-            require(
-                rid in c.invited_rooms
-                and c.invited_rooms[rid].inviter == other["user"],
-                "Unexpected invitation",
-            )
-            check(await c.join(rid))
-        check(await c.sync(full_state=True))
-        contact = dict(**card(other), room=rid, status="connected")
-        await guard(c, d, contact)
+        check(await c.sync(full_state=True, set_presence="offline"))
+        return [
+            {"room": rid, "inviter": room.inviter}
+            for rid, room in c.invited_rooms.items()
+            if room.inviter
+        ]
+
+
+async def approve(name, peer, room=None, *, decline=False):
+    user = address(peer)
+    async with client(name) as (c, d):
+        check(await c.sync(full_state=True, set_presence="offline"))
+        matches = [
+            rid for rid, invite in c.invited_rooms.items() if invite.inviter == user
+        ]
+        if room is None and not peer.startswith("@") and len(matches) == 1:
+            room = matches[0]
+        require(room in matches, "Specify the exact pending room ID and inviter")
+        if decline:
+            check(await c.room_leave(room))
+            return
+        available(d, user)
+        require(peer not in d["contacts"], "Already requested")
+        contact = {"user": user, "room": room, "status": "joining"}
         d["contacts"][peer] = contact
         save(name, d)
-    async with client(peer) as (c, other):
-        check(await c.sync(full_state=True))
-        link = other["contacts"][name]
-        await guard(c, other, link)
-        link["status"] = "connected"
-        save(peer, other)
-    print("Approved and pinned both devices")
+        await finish(c, d, name, contact)
+    print("Approved encrypted conversation")
 
 
-async def guard(c, d, contact):
+async def finish(c, d, name, contact):
+    rid = contact["room"]
+    if contact["status"] == "joining" and rid not in c.rooms:
+        require(
+            rid in c.invited_rooms and c.invited_rooms[rid].inviter == contact["user"],
+            "Unexpected invitation",
+        )
+        check(await c.join(rid))
+        check(await c.sync(full_state=True, set_presence="offline"))
+    await guard(c, d, contact, pin=True)
+    contact["status"] = "connected"
+    save(name, d)
+
+
+async def confirm(name, peer):
+    async with client(name) as (c, d):
+        contact = d["contacts"][peer]
+        require(
+            contact["status"] in ("pending", "joining"), "No approved request pending"
+        )
+        check(await c.sync(full_state=True, set_presence="offline"))
+        await finish(c, d, name, contact)
+    print("Connected")
+
+
+async def review_devices(name, peer):
+    async with client(name) as (c, d):
+        contact = d["contacts"][peer]
+        require(
+            contact["status"] in ("connected", "paused", "flagged"),
+            "Finish approval first",
+        )
+        check(
+            await c.sync(
+                full_state=True,
+                set_presence="offline",
+                sync_filter={"room": {"rooms": [contact["room"]]}},
+            )
+        )
+        await guard(c, d, contact, review=True)
+        save(name, d)
+    print("Device pins updated. Conversation status unchanged.")
+
+
+async def guard(c, d, contact, *, pin=False, review=False):
     rid = contact["room"]
     room = c.rooms.get(rid)
     require(room and room.encrypted, "Missing encrypted room")
@@ -289,22 +350,83 @@ async def guard(c, d, contact):
         {m.user_id for m in members} == {d["user"], contact["user"]},
         "Membership changed",
     )
-    if c.should_query_keys:
-        check(await c.keys_query())
-    for item in (d, contact):
-        devices = list(c.device_store.active_user_devices(item["user"]))
-        if item == d:
-            devices = [dev for dev in devices if dev.id != c.device_id]
-            require(not devices, "Extra local device")
-            continue
-        require(len(devices) == 1, "Unexpected device count")
-        dev = devices[0]
+    require(
+        not any(
+            e.get("type") == "m.room.member"
+            and e.get("content", {}).get("membership") == "invite"
+            for e in state
+        ),
+        "Additional invite pending",
+    )
+    require(
+        any(
+            e.get("type") == "m.room.join_rules"
+            and e.get("content", {}).get("join_rule") == "invite"
+            for e in state
+        ),
+        "Expected an invite-only room",
+    )
+    users = {d["user"], contact["user"]}
+    c.users_for_key_query.update(users)
+    response = check(await c.keys_query())
+    snapshots = {}
+    devices = []
+    for user in users:
+        require(user in response.device_keys, "Device lookup incomplete")
+        observed = {}
+        for dev in c.device_store.active_user_devices(user):
+            if user == d["user"] and dev.id == c.device_id:
+                continue
+            observed[dev.id] = {k: dev.keys[k] for k in ("curve25519", "ed25519")}
+            devices.append(dev)
+        raw = response.device_keys[user]
+        ids = set(raw)
+        if user == d["user"]:
+            ids.discard(c.device_id)
         require(
-            dev.id == item["device"]
-            and all(dev.keys.get(k) == v for k, v in item["keys"].items()),
-            "Device changed",
+            ids == set(observed)
+            and all(
+                raw[i]["keys"].get(k + ":" + i) == v
+                for i, keys in observed.items()
+                for k, v in keys.items()
+            ),
+            "Device verification failed",
         )
+        snapshots[user] = observed
+    require(snapshots[contact["user"]], "Peer has no encryption device")
+    if review:
+        require(sys.stdin.isatty(), "Review devices from an owner terminal")
+        print(
+            json.dumps(
+                {user: sorted(devices) for user, devices in snapshots.items()}, indent=2
+            )
+        )
+        require(
+            input(
+                "Verify these additional local and peer devices independently. Type trust to replace pins: "
+            )
+            == "trust",
+            "Cancelled",
+        )
+    if pin or review:
+        contact["devices"] = snapshots
+    else:
+        expected = contact.get("devices")
+        if expected is None:
+            expected = {
+                d["user"]: {},
+                contact["user"]: {contact["device"]: contact["keys"]},
+            }
+        require(expected == snapshots, "Device changes require owner review")
+    for dev in devices:
         c.verify_device(dev)
+    return snapshots
+
+
+def sender_keys(contact):
+    if "devices" in contact:
+        return {k["curve25519"] for k in contact["devices"][contact["user"]].values()}
+    return {contact["keys"]["curve25519"]}
 
 
 def record(d, events, rid):
@@ -323,7 +445,7 @@ def record(d, events, rid):
         )
         if e.sender != d["user"]:
             require(
-                e.verified and e.sender_key == contact["keys"]["curve25519"],
+                e.verified and e.sender_key in sender_keys(contact),
                 "Unverified sender device",
             )
         cache[e.event_id] = {
@@ -336,14 +458,19 @@ def record(d, events, rid):
             del cache[key]
 
 
-async def sync(name, c, d):
-    since = d.get("since")
+async def sync(name, c, d, contact=None):
+    # One contact's backlog or broken encryption must not stall other conversations.
+    cursor = contact if contact is not None else d
+    since = cursor.get("since", d.get("since"))
+    room_filter = {"timeline": {"limit": 100}}
+    if contact is not None:
+        room_filter["rooms"] = [contact["room"]]
     batch = check(
         await c.sync(
             since=since,
             full_state=True,
             set_presence="offline",
-            sync_filter={"room": {"timeline": {"limit": 100}}},
+            sync_filter={"room": room_filter},
         )
     )
     if c.should_upload_keys:
@@ -352,7 +479,10 @@ async def sync(name, c, d):
         check(await c.keys_query())
     for rid, joined in batch.rooms.join.items():
         timeline = joined.timeline
-        if not any(x["room"] == rid for x in d["contacts"].values()):
+        if not any(
+            x["room"] == rid and x["status"] == "connected"
+            for x in d["contacts"].values()
+        ):
             continue
         if timeline.limited:
             start = timeline.prev_batch
@@ -370,7 +500,7 @@ async def sync(name, c, d):
                 raise ValueError("Backlog exceeds safety limit")
             record(d, reversed(older), rid)
         record(d, timeline.events, rid)
-    d["since"] = batch.next_batch
+    cursor["since"] = batch.next_batch
     save(name, d)
 
 
@@ -399,6 +529,14 @@ def local(name, op, peer, text):
         if op == "contacts":
             return {p: x["status"] for p, x in d["contacts"].items()}
         x = d["contacts"][peer]
+        if op == "relationship":
+            require(x["status"] == "connected", "Conversation unavailable")
+            return {"private_owner_context": x.get("context", "")}
+        if op == "set-context":
+            require(len(text) <= 4000, "Context too long")
+            x["context"] = text
+            save(name, d)
+            return "Updated private relationship context"
         if op in ("pause", "flag"):
             require(x["status"] in ("connected", "paused"), "Unavailable")
             x["status"] = "flagged" if op == "flag" else "paused"
@@ -417,7 +555,7 @@ async def action(name, op, peer="", text=""):
         x = d["contacts"][peer]
         rid = x["room"]
         require(x["status"] == "connected", "Conversation unavailable")
-        await sync(name, c, d)
+        await sync(name, c, d, x)
         await guard(c, d, x)
         if op == "read":
             return {
@@ -460,7 +598,10 @@ async def serve(name, peer, socket_path, uid, quiet=False):
                     },
                     "Pairing changed",
                 )
-            require(op in ("identity", "read", "pause", "flag", "send"), "Denied")
+            require(
+                op in ("identity", "relationship", "read", "pause", "flag", "send"),
+                "Denied",
+            )
             text = msg.get("text", "")
             require(isinstance(text, str) and len(text) <= 1000, "Invalid text")
             async with gate:
@@ -772,8 +913,13 @@ async def main(args):
   allow-registration DIRECTORY    enable one Aimparency registration for 5 minutes
   register NAME                   read a one-off registration token from stdin
   bootstrap NAME
-  request FROM TO
-  approve RECIPIENT REQUESTER
+  request NAME @USER:SERVER       owner initiates an encrypted conversation
+  invitations NAME                list pending room IDs and inviters only
+  approve NAME @USER:SERVER ROOM | decline NAME @USER:SERVER ROOM
+  confirm NAME PEER               finish after the peer joins
+  review-devices NAME PEER        explicitly review changed Matrix devices
+  set-context NAME PEER           replace private guidance from stdin
+  relationship NAME PEER          view private guidance
   contacts NAME | identity NAME | queue NAME
   read NAME PEER | send NAME PEER TEXT
   pause NAME PEER | flag NAME PEER REASON | approve-resume NAME PEER
@@ -792,6 +938,10 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
         "bootstrap",
         "register",
         "request",
+        "invitations",
+        "decline",
+        "confirm",
+        "review-devices",
         "approve",
         "activate",
         "read",
@@ -845,6 +995,17 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
         await provision(*rest)
     elif op == "request":
         await request(*rest)
+    elif op == "invitations":
+        print(json.dumps(await invitations(*rest), indent=2))
+    elif op == "decline":
+        await approve(*rest, decline=True)
+    elif op == "review-devices":
+        await review_devices(*rest)
+    elif op == "confirm":
+        await confirm(*rest)
+    elif op == "set-context":
+        name, peer = rest
+        print(local(name, op, peer, sys.stdin.read(4002).rstrip("\n")))
     elif op == "approve":
         await approve(*rest)
     elif op == "activate":
@@ -858,6 +1019,7 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
             in (
                 "identity",
                 "contacts",
+                "relationship",
                 "queue",
                 "approve-resume",
                 "pause",
