@@ -14,9 +14,9 @@
   ],
   "committedIn": [],
   "status": {
-    "state": "open",
-    "comment": "",
-    "date": 1798594445649
+    "state": "partially",
+    "comment": "Encrypted private notes and owner-only edits work. Real stdio reconnect regression proves old sessions lose access on peer switch and a fresh session sees only the new brief. Source-linked relationship memory and review of suggested edits remain open.",
+    "date": 1798614334477
   },
   "intrinsicValue": 0,
   "selfWeight": 1,

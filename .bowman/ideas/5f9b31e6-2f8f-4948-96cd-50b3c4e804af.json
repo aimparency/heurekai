@@ -11,9 +11,9 @@
   ],
   "committedIn": [],
   "status": {
-    "state": "open",
-    "comment": "",
-    "date": 1798599300690
+    "state": "implemented",
+    "comment": "fa6878b introduced owner-approved encrypted Matrix invitations across independent stores. Two separate clients confirmed an exchange in both directions. 926b370 passed 30 tests, including device-change checks. Approval uses Matrix device pins at first contact.",
+    "date": 1798614133531
   },
   "intrinsicValue": 0,
   "selfWeight": 1,

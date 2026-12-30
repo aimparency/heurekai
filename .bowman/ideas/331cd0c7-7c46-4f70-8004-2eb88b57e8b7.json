@@ -12,7 +12,8 @@
         -3.71,
         0.56
       ],
-      "weight": 1
+      "weight": 1,
+      "reflection": "The laptop smoke test demonstrates isolation across peer changes. Owner guidance is separate from network data. Future memory features need independent provenance checks."
     },
     {
       "ideaId": "4e902c8e-0a6f-4829-bd44-1f967979dd79",
@@ -36,7 +37,18 @@
         -0.5,
         3.72
       ],
-      "weight": 1
+      "weight": 1,
+      "reflection": "The separate gateways exchanged encrypted messages after joining the same invite-only room. Matrix provided the public device keys and kept credentials local. Initial trust uses first-use pins, with owner review on device changes. The proposed extra card format was unnecessary."
+    },
+    {
+      "ideaId": "70a2d738-bce7-4527-8a2a-b2941e4fd959",
+      "relativePosition": [
+        -3.54,
+        -1.23
+      ],
+      "weight": 1,
+      "hypothesis": "An owner-enabled check on continued Stop events will alert once per fresh incoming event even while another hook keeps the thread active. Refute with a missed alert, a duplicate or an automatic turn without new input.",
+      "reflection": "The default skip caused three Stop boundaries to perform only one check. The opt-in mode delivered a fresh event during continuation, suppressed 12 repeats in tests, and retained the shared cooldown."
     }
   ],
   "supportedIdeas": [],

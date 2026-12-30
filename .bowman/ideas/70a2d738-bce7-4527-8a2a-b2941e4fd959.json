@@ -1,0 +1,24 @@
+{
+  "id": "70a2d738-bce7-4527-8a2a-b2941e4fd959",
+  "text": "Notice new encrypted messages during a continuing Codex work loop",
+  "description": "OBSERVED At 926b370, an active Codex turn makes the idle listener wait. After any Stop continuation, the Stop checker skips subsequent checks, including continuations caused by other hooks. RESEARCHED Codex documents this flag at https://developers.openai.com/codex/hooks/ . Claude Code also delivers events into running sessions at https://code.claude.com/docs/en/channels . INFERRED An opt-in check for fresh events at continued Stop boundaries can close the gap without a second daemon or message text in the prompt. Test a new event after the first Stop, replay it, then interleave Stop and idle checks. Preserve the existing five automatic turns per ten minutes and default recursion guard.",
+  "archived": false,
+  "color": "#2d662d",
+  "tags": [],
+  "supportingConnections": [],
+  "supportedIdeas": [
+    "331cd0c7-7c46-4f70-8004-2eb88b57e8b7"
+  ],
+  "committedIn": [],
+  "status": {
+    "state": "implemented",
+    "comment": "33 offline tests passed. A live unread event produced one fixed notice from the installed helper on a simulated continued Stop. The second check returned nothing and the message stayed unread until social_read. Idle and Stop still share five automatic turns per ten minutes.",
+    "date": 1798614334295
+  },
+  "intrinsicValue": 0,
+  "cost": 1,
+  "selfWeight": 1,
+  "duration": 1,
+  "costVariance": 0,
+  "valueVariance": 0
+}

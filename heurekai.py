@@ -902,7 +902,7 @@ async def main(args):
   init
   use NAME [PEER]                authorize this directory and optional contact
   codex-wake THREAD [--probe] [--client-pid PID]
-  codex-stop                   check for a Codex Stop notification on stdin
+  codex-stop [--during-continuations]   check for a Codex Stop notification on stdin
   check [--event-id]           check for unread peer messages without marking read
   whoami | unlink                inspect selection or revoke here
   mcp --setup                  owner-only identity selection and registration
@@ -972,7 +972,10 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
         if op == "codex-stop":
             from codex_wake import stop
 
-            require(not rest, "Usage: heurekai codex-stop")
+            require(
+                rest in ([], ["--during-continuations"]),
+                "Usage: heurekai codex-stop [--during-continuations]",
+            )
             try:
                 result = await asyncio.wait_for(
                     stop(
@@ -981,6 +984,7 @@ Set HEUREKAI_DOMAIN, HEUREKAI_HOME and HEUREKAI_KEY as described in README.md.""
                         directory.discover(ROOT, load),
                         lambda: directory.discover(ROOT, load),
                         action,
+                        during_continuations=bool(rest),
                     ),
                     10,
                 )

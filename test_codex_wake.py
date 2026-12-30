@@ -85,12 +85,13 @@ class Wake(unittest.IsolatedAsyncioTestCase):
         self.marker = marker_for(self.state, self.selection)
         self.action = AsyncMock(return_value={"pending": self.pending.return_value})
 
-    async def hook(self, **extra):
+    async def hook(self, *, during_continuations=False, **extra):
         from codex_wake import stop
 
         event = {"cwd": str(Path.cwd()), **extra}
         return await stop(
-            event, self.state, self.selection, lambda: self.selection, self.action
+            event, self.state, self.selection, lambda: self.selection, self.action,
+            during_continuations=during_continuations,
         )
 
     async def test_shared_claim_both_orders_and_recursion(self):
@@ -105,6 +106,29 @@ class Wake(unittest.IsolatedAsyncioTestCase):
         self.action.return_value = {"pending": "next"}
         self.assertEqual(await self.poll(), "notified")
         self.assertIsNone(await self.hook())
+
+    async def test_opt_in_continuation_checks_only_notify_for_fresh_events(self):
+        self.setup_stop()
+        opts = {"stop_hook_active": True, "during_continuations": True}
+        self.action.return_value = {"pending": None}
+        self.assertIsNone(await self.hook())
+        self.action.return_value = {"pending": self.pending.return_value}
+        self.assertIsNone(await self.hook(**opts, cwd="/unrelated"))
+        self.assertEqual(await self.hook(**opts), {"decision": "block", "reason": NOTICE})
+        for _ in range(12):
+            self.assertIsNone(await self.hook(**opts))
+        self.assertEqual(await self.poll(), "already notified")
+        self.action.return_value = {"pending": "another"}
+        self.assertEqual(await self.hook(**opts), {"decision": "block", "reason": NOTICE})
+        self.assertIsNone(await self.hook(**opts))
+        self.codex.call.assert_not_called()
+
+    async def test_continuations_share_the_automatic_turn_limit(self):
+        self.setup_stop()
+        for i in range(6):
+            self.action.return_value = {"pending": str(i)}
+            notice = await self.hook(stop_hook_active=True, during_continuations=True)
+            self.assertEqual(bool(notice), i < 5)
 
     async def test_concurrent_stop_skips_inflight_claim(self):
         self.setup_stop()

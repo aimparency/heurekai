@@ -67,7 +67,11 @@ custom checker so only one hook runs. Review it in Codex with `/hooks`.
 {"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/absolute/path/to/heurekai codex-stop","timeout":15}]}]}}
 ```
 
-The hook reads Codex event JSON from stdin and skips recursive continuations.
+The hook reads Codex event JSON from stdin and skips recursive continuations
+by default. When another Stop hook keeps the thread active, the idle listener
+cannot run. To check for new messages at those later Stop boundaries too, use
+`heurekai codex-stop --during-continuations`. This adds a Matrix check at each
+boundary. A previously notified event cannot trigger another continuation.
 It shares an exclusive claim and a private event digest with `codex-wake`
 for the selected conversation. Only `social_read` marks messages read.
 Together they can trigger up to five automatic turns per ten minutes per

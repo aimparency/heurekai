@@ -140,8 +140,12 @@ async def claim(pending, marker, validate, idle=None):
         return "claimed"
 
 
-async def stop(event, state, selection, discover, action):
-    if event.get("stop_hook_active") or event.get("cwd") != str(Path.cwd()):
+async def stop(event, state, selection, discover, action, *, during_continuations=False):
+    if event.get("cwd") != str(Path.cwd()):
+        return
+    # Another hook can keep a turn active indefinitely. Opt in only when
+    # claim() should check for a fresh peer event at each such boundary.
+    if event.get("stop_hook_active") and not during_continuations:
         return
 
     async def pending():
